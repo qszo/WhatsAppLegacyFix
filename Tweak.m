@@ -810,8 +810,6 @@ static NSString *WALFReportedMetaVersion(void) {
     return spoofOSVersion;
 }
 
-static BOOL WALFMachinesOnly(const char *unused1, const char *unused2) { (void)unused1; (void)unused2; return NO; }
-
 static NSString *WALFFormatInstalledVersion(NSOperatingSystemVersion input) {
     WALFDiagSeen(WALFDiagOSFunctions);
     if (input.majorVersion == actualOS.majorVersion && input.minorVersion == actualOS.minorVersion &&
