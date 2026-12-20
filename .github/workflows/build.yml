@@ -62,7 +62,7 @@ jobs:
           # with the ptrauth ABI (cpusubtype 0x80000002) for A12+ Settings.
           lipo -archs "$PREFS" | grep -qw arm64
           lipo -archs "$PREFS" | grep -qw arm64e
-          lipo -detailed_info "$PREFS" | grep -qi '0x80000002\|USR00'
+          lipo -detailed_info "$PREFS" | grep -qi 'PTR_AUTH_VERSION'
 
       - name: Upload packages
         uses: actions/upload-artifact@v4
