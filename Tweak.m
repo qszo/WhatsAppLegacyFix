@@ -61,7 +61,6 @@ static char selectedVersionC[32];
 static char selectedBuildC[32];
 
 static void (*hookFunction)(void *, void *, void **);
-static NSString *(*originalWASystemVersion)(void);
 static NSString *(*originalHTTPUserAgent)(void);
 static NSString *(*originalFormatter)(NSOperatingSystemVersion);
 
@@ -343,8 +342,12 @@ static void WALFInstallAppVersionHooks(void) {
         installed |= WALFInstallIntAccessor(cls, @"secondary", @"setSecondary:", appVerSecondary);
         installed |= WALFInstallIntAccessor(cls, @"tertiary", @"setTertiary:", appVerTertiary);
         installed |= WALFInstallIntAccessor(cls, @"quaternary", @"setQuaternary:", appVerQuaternary);
-        WALFDiagSuccess(WALFDiagAppPayload, installed ? WALFDiagInstalled : WALFDiagMismatch);
-        if (!installed) WALFDiagFail(WALFDiagAppPayload, WALFDiagMismatch);
+
+        if (installed) {
+            WALFDiagSuccess(WALFDiagAppPayload, WALFDiagInstalled);
+        } else {
+            WALFDiagFail(WALFDiagAppPayload, WALFDiagMismatch);
+        }
     }
     static void *origBuildVersion, *origBuildHash, *origBuildDate;
     WALFHookSharedSymbol("WABuildVersion", (void *)WALFBuildVersion, &origBuildVersion, WALFDiagAppFunctions);
@@ -510,7 +513,7 @@ static void WALFInstallOSPayloadHooks(void) {
     BOOL installed = WALFInstallStringAccessor(cls, @"osVersion", @"setOsVersion:", spoofOSVersion, WALFDiagOSPayload);
     installed |= WALFInstallStringAccessor(cls, @"osBuildNumber", @"setOsBuildNumber:", spoofOSBuild, WALFDiagOSPayload);
     if (installed) WALFDiagSuccess(WALFDiagOSPayload, WALFDiagInstalled);
-    if (!installed) WALFDiagFail(WALFDiagOSPayload, WALFDiagMismatch);
+    else WALFDiagFail(WALFDiagOSPayload, WALFDiagMismatch);
 }
 
 // ---------------------------------------------------------------------------
@@ -976,6 +979,22 @@ static void WALFInstallUnsupportedAlertSuppression(void) {
 }
 
 // ---------------------------------------------------------------------------
+// Helper: component-wise version comparison (fixes "15.1" vs "15.1.0")
+// ---------------------------------------------------------------------------
+static BOOL WALFVersionNotOlder(NSString *candidate, NSOperatingSystemVersion actual) {
+    if (![candidate isKindOfClass:NSString.class] || candidate.length == 0) return NO;
+
+    NSArray<NSString *> *parts = [candidate componentsSeparatedByString:@"."];
+    NSInteger major = parts.count > 0 ? [parts[0] integerValue] : 0;
+    NSInteger minor = parts.count > 1 ? [parts[1] integerValue] : 0;
+    NSInteger patch = parts.count > 2 ? [parts[2] integerValue] : 0;
+
+    if (major != actual.majorVersion) return major > actual.majorVersion;
+    if (minor != actual.minorVersion) return minor > actual.minorVersion;
+    return patch >= actual.patchVersion;
+}
+
+// ---------------------------------------------------------------------------
 // Constructor
 // ---------------------------------------------------------------------------
 static BOOL WALFIsExtensionProcess(void) {
@@ -1017,6 +1036,8 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         }
         if (!blockExpiryEnabled) WALFDiagSet(WALFDiagExpiry, WALFDiagOff);
         if (!hideBannerEnabled && !hideAlertsEnabled) WALFDiagSet(WALFDiagBanner, WALFDiagOff);
+        if (!hideJailbreakEnabled) WALFDiagSet(WALFDiagOSLocal, WALFDiagOff); // consistent Off state
+
         WALFScheduleStatus();
 
         // Snapshot the real OS before any hook is installed.
@@ -1052,16 +1073,19 @@ __attribute__((constructor)) static void WALFInitialize(void) {
             if (WALFPairValid(firmware)) {
                 NSString *version = firmware[@"ProductVersion"];
                 NSString *build = firmware[@"ProductBuildVersion"];
-                NSString *actualString = [NSString stringWithFormat:@"%ld.%ld.%ld",
-                    (long)actualOS.majorVersion, (long)actualOS.minorVersion, (long)actualOS.patchVersion];
-                BOOL notOlder = [version compare:actualString options:NSNumericSearch] != NSOrderedAscending;
-                if (notOlder && version.UTF8String && build.UTF8String &&
+
+                // Fixed comparison: component-wise instead of string compare
+                if (WALFVersionNotOlder(version, actualOS) &&
+                    version.UTF8String && build.UTF8String &&
                     strlen(version.UTF8String) < sizeof(selectedVersionC) &&
-                    strlen(build.UTF8String) < sizeof(selectedBuildC) && build.UTF8String[0] != '\0') {
+                    strlen(build.UTF8String) < sizeof(selectedBuildC) &&
+                    build.UTF8String[0] != '\0') {
+
                     spoofOSVersion = [version copy];
                     spoofOSBuild = [build copy];
                     strcpy(selectedVersionC, version.UTF8String);
                     strcpy(selectedBuildC, build.UTF8String);
+
                     NSArray<NSString *> *parts = [version componentsSeparatedByString:@"."];
                     targetOS = (NSOperatingSystemVersion){
                         [parts[0] integerValue],
@@ -1080,7 +1104,7 @@ __attribute__((constructor)) static void WALFInitialize(void) {
                 WALFInstallOSPayloadHooks();
                 WALFInstallLocalOSQueries();
                 WALFInstallInternalVersionImport();
-                WALFHookSharedSymbol("WASystemVersion", (void *)WALFReportedWASystemVersion, (void **)&originalWASystemVersion, WALFDiagOSFunctions);
+                // Single consistent path for WASystemVersion (rebind only)
                 WALFInstallByName();
                 WALFInstallVersionQueries();
                 WALFInstallVersionReaders();
