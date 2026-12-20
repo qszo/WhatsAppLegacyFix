@@ -7,27 +7,43 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install host packaging tools
+      - name: Install build tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libplist-utils fakeroot xz-utils dpkg-dev ca-certificates libtinfo6 libncurses6
+            build-essential fakeroot rsync curl perl zip git xz-utils \
+            libplist-utils dpkg-dev ca-certificates libtinfo6 libncurses6
+          sudo update-alternatives --set fakeroot /usr/bin/fakeroot-sysv || true
 
       - name: Cache Theos
         id: theos-cache
         uses: actions/cache@v4
         with:
           path: ~/theos
-          key: theos-${{ runner.os }}-v1
+          key: theos-${{ runner.os }}-v2
 
+      # The upstream install-theos script hard-depends on the "libxml2"
+      # package, which was renamed/removed in newer Ubuntu releases.
+      # Install Theos directly instead.
       - name: Install Theos
         if: steps.theos-cache.outputs.cache-hit != 'true'
-        run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+        run: |
+          set -euo pipefail
+          THEOS="$HOME/theos"
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
+          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-$(uname -m).tar.xz" \
+            | tar -xJf - -C "$THEOS/toolchain/"
+          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          curl -fsSL "https://github.com/theos/sdks/raw/master/iPhoneOS16.5.sdk.tar.xz" \
+            | tar -xJf - -C "$THEOS/sdks"
+          ls -1 "$THEOS/sdks"
 
       - name: Build rootful package
         run: |
