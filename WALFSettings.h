@@ -9,7 +9,7 @@
 #include <string.h>
 
 #define WALF_SETTINGS_PATH @"/var/mobile/Library/Preferences/com.whatsapplegacyfix.settings.plist"
-#define WALF_DEFAULT_APP_VERSION @"2.26.49.75"
+#define WALF_DEFAULT_APP_VERSION @"26.49.75"
 
 // ---------------------------------------------------------------------------
 // Defaults
