@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+if [ "${1:-}" = remove ] || [ "${1:-}" = purge ]; then
+    # Remove the global settings file and the per-app copies this tweak wrote.
+    rm -f /var/mobile/Library/Preferences/com.whatsapplegacyfix.settings.plist
+    for dir in /var/mobile/Containers/Data/Application/*/Documents/WhatsAppLegacyFix; do
+        [ -d "$dir" ] || continue
+        rm -f "$dir/settings.plist" "$dir/hook-status.plist"
+        rmdir "$dir" 2>/dev/null || true
+    done
+fi
+
+exit 0

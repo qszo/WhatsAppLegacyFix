@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Enabled</key>
+	<true/>
+	<key>IncludeBusiness</key>
+	<true/>
+	<key>SpoofAppVersion</key>
+	<true/>
+	<key>AppVersion</key>
+	<string>2.26.49.75</string>
+	<key>SpoofOSVersion</key>
+	<true/>
+	<key>DeviceSpecificVersion</key>
+	<true/>
+	<key>HideUpdateBanner</key>
+	<true/>
+	<key>HideUpdateAlerts</key>
+	<true/>
+	<key>BlockBuildExpiry</key>
+	<true/>
+	<key>KeepLocalNotifications</key>
+	<true/>
+	<key>HideJailbreakFlag</key>
+	<false/>
+	<key>StatusDiagnostics</key>
+	<false/>
+	<key>StatusGeneration</key>
+	<string>legacy</string>
+</dict>
+</plist>

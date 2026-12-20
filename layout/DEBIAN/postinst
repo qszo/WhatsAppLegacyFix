@@ -1,0 +1,24 @@
+#!/bin/sh
+set -eu
+
+# Works for both layouts:
+#   rootful : /Library/Application Support/WhatsAppLegacyFix/DefaultSettings.plist
+#   rootless: /var/jb/Library/Application Support/WhatsAppLegacyFix/DefaultSettings.plist
+# DEBIAN scripts are not rewritten by the rootless package scheme, so the
+# installed prefix is detected here at install time.
+JB=""
+if [ -f "/var/jb/Library/Application Support/WhatsAppLegacyFix/DefaultSettings.plist" ]; then
+    JB="/var/jb"
+fi
+
+defaults="$JB/Library/Application Support/WhatsAppLegacyFix/DefaultSettings.plist"
+settings="/var/mobile/Library/Preferences/com.whatsapplegacyfix.settings.plist"
+
+# Seed the global settings file only on a fresh installation. Never overwrite
+# existing choices during an upgrade.
+if [ -f "$defaults" ] && [ ! -e "$settings" ] && [ ! -L "$settings" ]; then
+    mkdir -p /var/mobile/Library/Preferences
+    install -o 501 -g 501 -m 644 "$defaults" "$settings"
+fi
+
+exit 0

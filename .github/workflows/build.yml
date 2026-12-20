@@ -1,0 +1,63 @@
+name: Build packages
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libplist-utils fakeroot xz-utils dpkg-dev ca-certificates libtinfo6 libncurses6
+
+      - name: Cache Theos
+        id: theos-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/theos
+          key: theos-${{ runner.os }}-v1
+
+      - name: Install Theos
+        if: steps.theos-cache.outputs.cache-hit != 'true'
+        run: bash -c "$(curl -fsSL https://raw.githubusercontent.com/theos/theos/master/bin/install-theos)"
+
+      - name: Build rootful package
+        run: |
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
+          chmod +x layout/DEBIAN/postinst layout/DEBIAN/postrm
+          unset THEOS_PACKAGE_SCHEME
+          make clean package FINALPACKAGE=1
+          mkdir -p out/rootful
+          mv packages/*.deb out/rootful/
+
+      - name: Build rootless package
+        run: |
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
+          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          mkdir -p out/rootless
+          mv packages/*.deb out/rootless/
+
+      - name: Inspect packages
+        run: |
+          for deb in out/rootful/*.deb out/rootless/*.deb; do
+            echo "=== $deb ==="
+            dpkg-deb -f "$deb" Package Version Architecture Depends
+            dpkg-deb -c "$deb" | awk '{print $1, $6}' | head -n 40
+          done
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: WhatsAppLegacyFix-debs
+          path: out/**/*.deb
+          if-no-files-found: error

@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>title</key>
+	<string>WhatsAppLegacyFix</string>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>GENERAL</string>
+			<key>footerText</key>
+			<string>Fully close and reopen WhatsApp after changing any setting. WhatsApp reads its own copy of these settings; opening this page copies them into the app.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>Enabled</string>
+			<key>label</key>
+			<string>Enable WhatsAppLegacyFix</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>IncludeBusiness</string>
+			<key>label</key>
+			<string>Apply to WhatsApp Business</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>WHATSAPP APP VERSION</string>
+			<key>footerText</key>
+			<string>WhatsApp reports this app version in its client payload, SharedModules build identity, and User-Agent. Enter the App Store form (26.49.75) or the four-part payload form (2.26.49.75).</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>SpoofAppVersion</string>
+			<key>label</key>
+			<string>Spoof WhatsApp App Version</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>WhatsApp App Version</string>
+			<key>action</key>
+			<string>editAppVersion</string>
+			<key>id</key>
+			<string>editAppVersion</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>iOS VERSION &amp; BUILD</string>
+			<key>footerText</key>
+			<string>Automatic Device Matching reports the newest iOS release that still supports this device model. Turning it off lets you enter an iOS version and build manually. Your installed iOS is never changed.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>SpoofOSVersion</string>
+			<key>label</key>
+			<string>Spoof iOS Version &amp; Build</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>DeviceSpecificVersion</string>
+			<key>label</key>
+			<string>Automatic Device Matching</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Target iOS Version &amp; Build</string>
+			<key>action</key>
+			<string>editFirmware</string>
+			<key>id</key>
+			<string>editFirmware</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Restore Automatic Device Matching</string>
+			<key>action</key>
+			<string>resetFirmware</string>
+			<key>id</key>
+			<string>resetFirmware</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>UPDATE BANNERS, ALERTS &amp; EXPIRY</string>
+			<key>footerText</key>
+			<string>Hides the chat-list update banner, forced-update screens, single-button update alerts and build-expiry warnings, and treats the WhatsApp build as never expired.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>HideUpdateBanner</string>
+			<key>label</key>
+			<string>Hide Update Banners</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>HideUpdateAlerts</string>
+			<key>label</key>
+			<string>Hide Update Alerts &amp; Screens</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>BlockBuildExpiry</string>
+			<key>label</key>
+			<string>Block Build Expiry</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>KeepLocalNotifications</string>
+			<key>label</key>
+			<string>Keep Local Notifications</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>PRIVACY</string>
+			<key>footerText</key>
+			<string>Optional. Reports to WhatsApp that the device does not appear jailbroken. Off by default; leave off unless you know you need it.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>HideJailbreakFlag</string>
+			<key>label</key>
+			<string>Hide Jailbreak Flag</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<false/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>DIAGNOSTICS</string>
+			<key>footerText</key>
+			<string>Hook Status is collected locally inside each app and never leaves the device. Turning Diagnostics on or changing any setting starts a new session; relaunch WhatsApp before viewing results.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>StatusDiagnostics</string>
+			<key>label</key>
+			<string>Collect Hook Status</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<false/>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>View Hook Status</string>
+			<key>action</key>
+			<string>showStatus</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Copy Hook Status</string>
+			<key>action</key>
+			<string>copyStatus</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Clear Saved Hook Status</string>
+			<key>action</key>
+			<string>clearStatus</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>RESET</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Reset All Settings to Defaults</string>
+			<key>action</key>
+			<string>resetAll</string>
+		</dict>
+	</array>
+</dict>
+</plist>
