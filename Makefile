@@ -1,5 +1,5 @@
 TARGET := iphone:clang:16.5:14.0
-ARCHS = arm64
+ARCHS = arm64 arm64e
 INSTALL_TARGET_PROCESSES = WhatsApp
 
 # Keep maintainer scripts executable even if a checkout/archive lost the mode.
