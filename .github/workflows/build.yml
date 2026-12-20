@@ -7,70 +7,62 @@ on:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    # The preference bundle runs inside the arm64e Settings process on A12+
+    # devices. Only Apple's toolchain produces the iOS 14+ arm64e ABI required
+    # there, so the packages are built on a macOS runner.
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential fakeroot rsync curl perl zip git xz-utils \
-            libplist-utils dpkg-dev ca-certificates libtinfo6 libncurses6
-          sudo update-alternatives --set fakeroot /usr/bin/fakeroot-sysv || true
-
-      - name: Cache Theos
-        id: theos-cache
-        uses: actions/cache@v4
-        with:
-          path: ~/theos
-          key: theos-${{ runner.os }}-v2
-
-      # The upstream install-theos script hard-depends on the "libxml2"
-      # package, which was renamed/removed in newer Ubuntu releases.
-      # Install Theos directly instead.
-      - name: Install Theos
-        if: steps.theos-cache.outputs.cache-hit != 'true'
+      - name: Install Theos and packaging tools
         run: |
           set -euo pipefail
+          brew install ldid dpkg make
           THEOS="$HOME/theos"
           git clone --recursive https://github.com/theos/theos.git "$THEOS"
-          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
-          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-$(uname -m).tar.xz" \
-            | tar -xJf - -C "$THEOS/toolchain/"
-          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
-          "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          mkdir -p "$THEOS/sdks"
           curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" \
             | tar -xJf - -C "$THEOS/sdks"
           test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
-          ls -1 "$THEOS/sdks"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
 
       - name: Build rootful package
         run: |
-          export THEOS="$HOME/theos"
-          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
+          set -euo pipefail
           chmod +x layout/DEBIAN/postinst layout/DEBIAN/postrm
           unset THEOS_PACKAGE_SCHEME
-          make clean package FINALPACKAGE=1
+          gmake clean package FINALPACKAGE=1
           mkdir -p out/rootful
           mv packages/*.deb out/rootful/
 
       - name: Build rootless package
         run: |
-          export THEOS="$HOME/theos"
-          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
-          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          set -euo pipefail
+          gmake clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
           mkdir -p out/rootless
           mv packages/*.deb out/rootless/
 
       - name: Inspect packages
         run: |
+          set -euo pipefail
+          rm -rf inspect
           for deb in out/rootful/*.deb out/rootless/*.deb; do
             echo "=== $deb ==="
             dpkg-deb -f "$deb" Package Version Architecture Depends
             dpkg-deb -c "$deb" | awk '{print $1, $6}' | head -n 40
           done
+          mkdir -p inspect/rootless
+          dpkg-deb -x out/rootless/*.deb inspect/rootless
+          PREFS="inspect/rootless/var/jb/Library/PreferenceBundles/WhatsAppLegacyFixPrefs.bundle/WhatsAppLegacyFixPrefs"
+          lipo -archs "$PREFS"
+          lipo -detailed_info "$PREFS"
+          # The bundle must contain arm64 (older devices) and the arm64e slice
+          # with the ptrauth ABI (cpusubtype 0x80000002) for A12+ Settings.
+          lipo -archs "$PREFS" | grep -qw arm64
+          lipo -archs "$PREFS" | grep -qw arm64e
+          lipo -detailed_info "$PREFS" | grep -qi '0x80000002\|USR00'
 
       - name: Upload packages
         uses: actions/upload-artifact@v4

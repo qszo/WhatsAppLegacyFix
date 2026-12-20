@@ -1,4 +1,4 @@
-TARGET := iphone:clang:latest:14.0
+TARGET := iphone:clang:16.5:14.0
 # PreferenceLoader runs inside the arm64e Settings process on A12+ devices.
 # An arm64-only bundle is rejected by dyld there, so build both slices.
 ARCHS = arm64 arm64e
