@@ -1,75 +1,80 @@
-name: Build Unsigned IPA
+name: Build packages
 
 on:
   push:
-    branches: [ main, master ]
   pull_request:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
-    name: Build unsigned .ipa
-    runs-on: macos-15
-
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Show Xcode version
+      - name: Install build tools
         run: |
-          xcodebuild -version
-          swift --version
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential fakeroot rsync curl perl zip git xz-utils \
+            libplist-utils dpkg-dev ca-certificates libtinfo6 libncurses6
+          sudo update-alternatives --set fakeroot /usr/bin/fakeroot-sysv || true
 
-      - name: List schemes (diagnostic)
-        run: |
-          xcodebuild -list -project WhatsAppWebWrapper.xcodeproj || true
+      - name: Cache Theos
+        id: theos-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/theos
+          key: theos-${{ runner.os }}-v2
 
-      - name: Build (unsigned, iOS device)
-        run: |
-          set -euo pipefail
-          xcodebuild \
-            -project WhatsAppWebWrapper.xcodeproj \
-            -scheme WhatsAppWebWrapper \
-            -configuration Release \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            clean build
-
-      - name: Package .app into unsigned .ipa
+      # The upstream install-theos script hard-depends on the "libxml2"
+      # package, which was renamed/removed in newer Ubuntu releases.
+      # Install Theos directly instead.
+      - name: Install Theos
+        if: steps.theos-cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
-          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/WhatsAppWebWrapper.app"
-          if [ ! -d "$APP_PATH" ]; then
-            echo "App not found at expected path: $APP_PATH"
-            echo "Searching for .app..."
-            find build/DerivedData/Build/Products -name "*.app" -maxdepth 4 -print
-            exit 1
-          fi
+          THEOS="$HOME/theos"
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          mkdir -p "$THEOS/toolchain" "$THEOS/sdks"
+          curl -fsSL "https://github.com/L1ghtmann/llvm-project/releases/latest/download/iOSToolchain-$(uname -m).tar.xz" \
+            | tar -xJf - -C "$THEOS/toolchain/"
+          test -x "$THEOS/toolchain/linux/iphone/bin/clang"
+          "$THEOS/toolchain/linux/iphone/bin/clang" --version
+          curl -fsSL "https://github.com/theos/sdks/releases/latest/download/iPhoneOS16.5.sdk.tar.xz" \
+            | tar -xJf - -C "$THEOS/sdks"
+          test -d "$THEOS/sdks/iPhoneOS16.5.sdk"
+          ls -1 "$THEOS/sdks"
 
-          mkdir -p build/Payload
-          cp -R "$APP_PATH" build/Payload/
-          # Remove any embedded mobile provisioning profile (shouldn't exist for unsigned build)
-          rm -f build/Payload/WhatsAppWebWrapper.app/embedded.mobileprovision || true
-
-          (cd build && zip -qry WhatsAppWebWrapper-unsigned.ipa Payload)
-          ls -lh build/WhatsAppWebWrapper-unsigned.ipa
-
-      - name: Verify IPA contents
+      - name: Build rootful package
         run: |
-          set -euo pipefail
-          unzip -l build/WhatsAppWebWrapper-unsigned.ipa | head -n 40
-          echo "---"
-          echo "IPA size:"
-          du -h build/WhatsAppWebWrapper-unsigned.ipa
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
+          chmod +x layout/DEBIAN/postinst layout/DEBIAN/postrm
+          unset THEOS_PACKAGE_SCHEME
+          make clean package FINALPACKAGE=1
+          mkdir -p out/rootful
+          mv packages/*.deb out/rootful/
 
-      - name: Upload IPA artifact
+      - name: Build rootless package
+        run: |
+          export THEOS="$HOME/theos"
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
+          make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
+          mkdir -p out/rootless
+          mv packages/*.deb out/rootless/
+
+      - name: Inspect packages
+        run: |
+          for deb in out/rootful/*.deb out/rootless/*.deb; do
+            echo "=== $deb ==="
+            dpkg-deb -f "$deb" Package Version Architecture Depends
+            dpkg-deb -c "$deb" | awk '{print $1, $6}' | head -n 40
+          done
+
+      - name: Upload packages
         uses: actions/upload-artifact@v4
         with:
-          name: WhatsAppWebWrapper-unsigned-ipa
-          path: build/WhatsAppWebWrapper-unsigned.ipa
+          name: WhatsAppLegacyFix-debs
+          path: out/**/*.deb
           if-no-files-found: error
