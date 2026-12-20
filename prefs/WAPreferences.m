@@ -144,9 +144,9 @@ static NSString *WALFStatusText(NSDictionary *settings) {
             dateStyle:NSDateFormatterShortStyle timeStyle:NSDateFormatterMediumStyle]];
         id hostVersion = [report[@"hostVersion"] isKindOfClass:NSString.class] ? report[@"hostVersion"] : @"Unknown";
         [output appendFormat:@"Installed app: %@\n", hostVersion];
-        id appSpoof = [report[@"appVersionSpoof"] isKindOfClass:NSString.class] ? report[@"appVersionSpoof"] : @"";
-        id osSpoof = [report[@"osVersionSpoof"] isKindOfClass:NSString.class] ? report[@"osVersionSpoof"] : @"";
-        id buildSpoof = [report[@"osBuildSpoof"] isKindOfClass:NSString.class] ? report[@"osBuildSpoof"] : @"";
+        NSString *appSpoof = [report[@"appVersionSpoof"] isKindOfClass:NSString.class] ? report[@"appVersionSpoof"] : @"";
+        NSString *osSpoof = [report[@"osVersionSpoof"] isKindOfClass:NSString.class] ? report[@"osVersionSpoof"] : @"";
+        NSString *buildSpoof = [report[@"osBuildSpoof"] isKindOfClass:NSString.class] ? report[@"osBuildSpoof"] : @"";
         [output appendFormat:@"Spoofed app version: %@\niOS spoof: %@ (%@)\n",
             appSpoof.length ? appSpoof : @"(not spoofed)",
             osSpoof.length ? osSpoof : @"(not spoofed)",
