@@ -61,6 +61,7 @@ static char selectedVersionC[32];
 static char selectedBuildC[32];
 
 static void (*hookFunction)(void *, void *, void **);
+static NSString *(*originalWASystemVersion)(void);
 static NSString *(*originalHTTPUserAgent)(void);
 static NSString *(*originalFormatter)(NSOperatingSystemVersion);
 
@@ -1147,7 +1148,10 @@ __attribute__((constructor)) static void WALFInitialize(void) {
                 WALFInstallLocalOSQueries();
                 WALFInstallMobileGestaltHooks();
                 WALFInstallInternalVersionImport();
-                // Single consistent path for WASystemVersion (rebind only)
+                // Also patch the SharedModules export itself so internal callers
+                // that bypass the import slot still see the spoofed version.
+                WALFHookSharedSymbol("WASystemVersion", (void *)WALFReportedWASystemVersion,
+                                     (void **)&originalWASystemVersion, WALFDiagOSFunctions);
                 WALFInstallByName();
                 WALFInstallVersionQueries();
                 WALFInstallVersionReaders();
