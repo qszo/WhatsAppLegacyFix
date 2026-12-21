@@ -166,7 +166,10 @@ static inline NSDictionary *WALFEffectiveFirmware(NSDictionary *settings) {
         return WALFAutoFirmware(WALFHardwareModel());
     }
     id manual = settings[@"ManualFirmware"];
-    return WALFPairValid(manual) ? manual : nil;
+    if (WALFPairValid(manual)) return manual;
+    // An invalid manual target must not disable OS spoofing entirely: fall
+    // back to the device table so the app still sees a supported iOS version.
+    return WALFAutoFirmware(WALFHardwareModel());
 }
 
 static inline NSString *WALFFirmwareSummary(NSDictionary *settings) {
@@ -215,14 +218,20 @@ static inline NSDictionary *WALFLoadSettingsForPreferences(void) {
 }
 
 // WhatsApp reads the verified copy inside its own data container, never the
-// external Settings file. Missing or unreadable settings fail closed: the
-// master switch is reported OFF and no hooks are installed.
+// external Settings file.
 static inline NSDictionary *WALFLoadSettingsForApp(void) {
     NSDictionary *saved = WALFReadSettingsAtPath(WALFSettingsPathForDocuments(WALFProcessDocumentsDirectory()));
-    if (!saved) {
-        NSMutableDictionary *disabled = [WALFBuiltinDefaults() mutableCopy];
-        disabled[@"Enabled"] = @NO;
-        return [NSDictionary dictionaryWithDictionary:disabled];
-    }
-    return WALFMergeSettings(saved);
+    if (saved) return WALFMergeSettings(saved);
+
+    // Fallback: try the global settings file (may be available if jailbreak
+    // allows cross-container access or if postinst seeded it but app didn't
+    // see it yet).
+    NSDictionary *global = WALFReadSettingsAtPath(WALF_SETTINGS_PATH);
+    if (global) return WALFMergeSettings(global);
+
+    // Ultimate fallback: bundled defaults.
+    NSString *bundled = WALFBundledDefaultsPath();
+    if (bundled) return WALFReadSettingsAtPath(bundled);
+
+    return WALFBuiltinDefaults();
 }

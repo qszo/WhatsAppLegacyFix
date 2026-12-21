@@ -783,18 +783,60 @@ static void WALFInstallLocalOSQueries(void) {
             }), method_getTypeEncoding(versionMethod));
         WALFDiagSuccess(WALFDiagOSLocal, WALFDiagInstalled);
     }
-    // Availability must describe the installed OS, even though the version
-    // getter above is spoofed. Keep the pre-hook snapshot in actualOS.
+    // This is the check WhatsApp (and most apps) use to gate features such as
+    // "companion device" mode behind a minimum iOS version. It must answer
+    // from the spoofed target, otherwise an iOS 14 device still fails an
+    // "at least iOS 15.5" test even though systemVersion is spoofed.
     Method checkMethod = class_getInstanceMethod(NSProcessInfo.class, @selector(isOperatingSystemAtLeastVersion:));
     if (checkMethod) {
         class_replaceMethod(NSProcessInfo.class, @selector(isOperatingSystemAtLeastVersion:),
             imp_implementationWithBlock(^BOOL(id receiver, NSOperatingSystemVersion query) {
                 (void)receiver;
-                if (actualOS.majorVersion != query.majorVersion) return actualOS.majorVersion > query.majorVersion;
-                if (actualOS.minorVersion != query.minorVersion) return actualOS.minorVersion > query.minorVersion;
-                return actualOS.patchVersion >= query.patchVersion;
+                NSOperatingSystemVersion reference = spoofOSEnabled ? targetOS : actualOS;
+                if (reference.majorVersion != query.majorVersion) return reference.majorVersion > query.majorVersion;
+                if (reference.minorVersion != query.minorVersion) return reference.minorVersion > query.minorVersion;
+                return reference.patchVersion >= query.patchVersion;
             }), method_getTypeEncoding(checkMethod));
     }
+
+    // "Version 15.8.8 (Build 19H422)"-style string used by some diagnostics.
+    SEL stringSel = @selector(operatingSystemVersionString);
+    Method stringMethod = class_getInstanceMethod(NSProcessInfo.class, stringSel);
+    if (stringMethod) {
+        IMP original = method_getImplementation(stringMethod);
+        class_replaceMethod(NSProcessInfo.class, stringSel,
+            imp_implementationWithBlock(^NSString *(id receiver) {
+                if (!spoofOSEnabled) return ((NSString *(*)(id, SEL))original)(receiver, stringSel);
+                return [NSString stringWithFormat:@"Version %@ (Build %@)", spoofOSVersion, spoofOSBuild];
+            }), method_getTypeEncoding(stringMethod));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// MobileGestalt: ProductVersion / ProductBuildVersion
+// ---------------------------------------------------------------------------
+typedef CFTypeRef (*WALFMGGetStringAnswerFn)(CFStringRef);
+static WALFMGGetStringAnswerFn originalMGGetStringAnswer;
+
+static CFTypeRef WALFMGGetStringAnswer(CFStringRef key) {
+    if (key && spoofOSEnabled) {
+        if (CFEqual(key, CFSTR("ProductVersion"))) {
+            WALFDiagSeen(WALFDiagOSLocal);
+            return (__bridge CFTypeRef)spoofOSVersion;
+        }
+        if (CFEqual(key, CFSTR("ProductBuildVersion"))) {
+            WALFDiagSeen(WALFDiagOSLocal);
+            return (__bridge CFTypeRef)spoofOSBuild;
+        }
+    }
+    return originalMGGetStringAnswer ? originalMGGetStringAnswer(key) : NULL;
+}
+
+static void WALFInstallMobileGestaltHooks(void) {
+    if (!hookFunction || !spoofOSEnabled) return;
+    void *target = dlsym(RTLD_DEFAULT, "MGGetStringAnswer");
+    if (!target) return;
+    hookFunction(target, (void *)WALFMGGetStringAnswer, (void **)&originalMGGetStringAnswer);
 }
 
 // ---------------------------------------------------------------------------
@@ -1103,6 +1145,7 @@ __attribute__((constructor)) static void WALFInitialize(void) {
             } else {
                 WALFInstallOSPayloadHooks();
                 WALFInstallLocalOSQueries();
+                WALFInstallMobileGestaltHooks();
                 WALFInstallInternalVersionImport();
                 // Single consistent path for WASystemVersion (rebind only)
                 WALFInstallByName();

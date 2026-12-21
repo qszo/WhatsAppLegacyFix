@@ -6,6 +6,7 @@
 #import <UIKit/UIKit.h>
 #import <objc/message.h>
 #import "../WALFSettings.h"
+#include <dlfcn.h>
 #include <unistd.h>
 #include <errno.h>
 #include <string.h>
@@ -36,6 +37,13 @@ static NSArray<NSString *> *WALFDiagStateNames(void) {
 
 static NSString *WALFAppContainer(NSString *identifier) {
     Class proxyClass = NSClassFromString(@"LSApplicationProxy");
+    if (!proxyClass) {
+        // LSApplicationProxy lives in MobileCoreServices. It is normally already
+        // mapped inside Settings, but load it explicitly rather than adding a
+        // hard link dependency that could stop the bundle from loading.
+        dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_LAZY);
+        proxyClass = NSClassFromString(@"LSApplicationProxy");
+    }
     SEL lookup = NSSelectorFromString(@"applicationProxyForIdentifier:");
     if (!proxyClass || ![proxyClass respondsToSelector:lookup]) return nil;
     id proxy = ((id (*)(id, SEL, id))objc_msgSend)(proxyClass, lookup, identifier);
