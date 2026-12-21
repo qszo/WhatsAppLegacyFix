@@ -1044,7 +1044,7 @@ static BOOL walfCompanionForceInitialSync;
 
 static void (*walfOriginalInitialHistorySync)(id, SEL);
 static void (*walfOriginalSecuritySetting)(id, SEL);
-static void (*walfOriginalInitialSyncFinished)(id, SEL);
+static BOOL (*walfOriginalInitialSyncFinished)(id, SEL);
 static void (*walfOriginalRunWhenInitialSyncFinished)(id, SEL, id);
 static void (*walfOriginalCriticalBlock)(id, SEL, id);
 static void (*walfOriginalHistoryFailure)(id, SEL, id);
