@@ -1167,7 +1167,8 @@ static void WALFCompanionHistoryMessage(id self, SEL _cmd, id message, id stanza
         bootstrapInline = NO;
     }
     if (walfOriginalHistoryMessage) walfOriginalHistoryMessage(self, _cmd, message, stanza);
-    if (bootstrapInline && !walfCompanionBootstrapSeen) {
+    if (bootstrapInline && !walfCompanionBootstrapSeen &&
+        walfOriginalInitialHistorySync && walfOriginalSecuritySetting) {
         walfCompanionBootstrapSeen = YES;
         walfCompanionForceInitialSync = YES;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)),
@@ -1209,7 +1210,7 @@ static void WALFCompanionRunWhenInitialSyncFinished(id self, SEL _cmd, id block)
 
 static void WALFCompanionLogoutAuthenticated(id self, SEL _cmd, long long reason, BOOL restart, id context) {
     WALFDiagSeen(WALFDiagCompanion);
-    if (reason == 11) {
+    if (reason == 11 && walfOriginalInitialHistorySync && walfOriginalSecuritySetting) {
         // history_sync_timeout: finish the bootstrap instead of unlinking.
         WALFFinishCompanionBootstrap();
         return;
