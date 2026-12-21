@@ -85,6 +85,19 @@ SOFTWARE.
   while building this project. Check the upstream repository before
   redistributing.
 
+## FckZck-Revival (elpapafrita23)
+
+- Project: FckZck-Revival
+- Used for: the companion history-sync bootstrap and `history_sync_timeout`
+  workaround (`WACompanionRegistration.CompanionBootstrapLoading`,
+  `WAHistorySyncCompanionService` and `WAAccountCleaner` hooks) that prevents
+  WhatsApp from unloading a linked companion device after the "Loading chats"
+  timeout. The implementation here is re-expressed with validated
+  Objective-C runtime hooks.
+- License: no license file was included in the upstream snapshot reviewed
+  while building this project. Check the upstream repository before
+  redistributing.
+
 ## Apple headers and Theos
 
 This project builds with Theos using Apple's iOS SDK headers. Those are not

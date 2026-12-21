@@ -11,6 +11,7 @@ enum WALFDiagIndex {
     WALFDiagOSFunctions,      // WASystemVersion / UA / deprecation helpers
     WALFDiagOSLocal,          // sysctl, UIDevice, NSProcessInfo, SystemVersion.plist
     WALFDiagBanner,           // banner/alert filters
+    WALFDiagCompanion,        // companion history-sync bootstrap / timeout logout
     WALFDiagCount
 };
 

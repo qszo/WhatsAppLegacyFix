@@ -20,6 +20,7 @@ static NSArray<NSString *> *WALFDiagNames(void) {
         @"iOS reporting & User-Agent",
         @"Local iOS queries & SystemVersion.plist",
         @"Banner, alert & warning filters",
+        @"Companion history-sync bootstrap",
     ];
 }
 

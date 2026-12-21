@@ -22,6 +22,8 @@
 	<true/>
 	<key>KeepLocalNotifications</key>
 	<true/>
+	<key>FixCompanionSync</key>
+	<true/>
 	<key>HideJailbreakFlag</key>
 	<false/>
 	<key>StatusDiagnostics</key>

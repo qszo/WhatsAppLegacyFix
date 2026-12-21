@@ -49,6 +49,7 @@ static BOOL blockExpiryEnabled;
 static BOOL hideBannerEnabled;
 static BOOL hideAlertsEnabled;
 static BOOL hideJailbreakEnabled;
+static BOOL fixCompanionSyncEnabled;
 
 static NSString *spoofAppVersion;
 static NSString *spoofAppVersionHash;
@@ -1022,6 +1023,319 @@ static void WALFInstallUnsupportedAlertSuppression(void) {
 }
 
 // ---------------------------------------------------------------------------
+// Companion history-sync bootstrap
+// ---------------------------------------------------------------------------
+// Older WhatsApp builds can complete companion-device pairing and app-state
+// sync, then never finish the initial history-sync bootstrap. The app sits on
+// "Loading chats...", and after about a minute removes the companion with
+// history_sync_timeout (logout reason 11). These validated hooks complete the
+// two bootstrap steps, run the initial-sync continuation and ignore only that
+// timeout logout. Pattern adapted from FckZck-Revival 1.26
+// (see THIRD_PARTY_LICENSES.md).
+
+static id walfCompanionBootstrap;
+static BOOL walfCompanionInitialCalled;
+static BOOL walfCompanionSecurityCalled;
+static BOOL walfCompanionBootstrapSeen;
+static BOOL walfCompanionForceScheduled;
+static BOOL walfCompanionFinishRunning;
+static int walfCompanionFinishTries;
+static BOOL walfCompanionForceInitialSync;
+
+static void (*walfOriginalInitialHistorySync)(id, SEL);
+static void (*walfOriginalSecuritySetting)(id, SEL);
+static void (*walfOriginalInitialSyncFinished)(id, SEL);
+static void (*walfOriginalRunWhenInitialSyncFinished)(id, SEL, id);
+static void (*walfOriginalCriticalBlock)(id, SEL, id);
+static void (*walfOriginalHistoryFailure)(id, SEL, id);
+static void (*walfOriginalHistoryMessage)(id, SEL, id, id);
+static void (*walfOriginalLogoutAuthenticated)(id, SEL, long long, BOOL, id);
+static void (*walfOriginalLogoutCompanion)(id, SEL, long long, id, id);
+
+// Replaces an existing Objective-C method only after matching its return type
+// and every argument type. Returns the previous IMP, or NULL if not hooked.
+static IMP WALFHookValidatedMethod(Class cls, const char *selectorName, const char *returnType,
+                                   const char *argumentTypes, IMP replacement) {
+    if (!cls || !selectorName || !returnType || !argumentTypes || !replacement) return NULL;
+    SEL selector = sel_registerName(selectorName);
+    Method method = class_getInstanceMethod(cls, selector);
+    if (!method) method = WALFResolveMethod(cls, selector, NO);
+    if (!method) return NULL;
+    size_t count = strlen(argumentTypes);
+    if (method_getNumberOfArguments(method) != count + 2) return NULL;
+    char type[64] = {0};
+    method_getReturnType(method, type, sizeof(type));
+    if (strcmp(type, returnType) != 0) return NULL;
+    for (size_t i = 0; i < count; i++) {
+        char arg[64] = {0};
+        method_getArgumentType(method, (unsigned)(i + 2), arg, sizeof(arg));
+        char expected = argumentTypes[i];
+        BOOL ok;
+        if (expected == '@') ok = (arg[0] == '@');
+        else if (expected == 'B') ok = (arg[0] == 'B' || arg[0] == 'c');
+        else if (expected == 'q') ok = (arg[0] == 'q' || arg[0] == 'l');
+        else ok = (arg[0] == expected);
+        if (!ok) return NULL;
+    }
+    IMP previous = class_replaceMethod(cls, selector, replacement, method_getTypeEncoding(method));
+    return previous && previous != replacement ? previous : NULL;
+}
+
+static void WALFFinishCompanionBootstrap(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (walfCompanionInitialCalled && walfCompanionSecurityCalled) return;
+        id bootstrap = walfCompanionBootstrap;
+        if (!bootstrap || !walfOriginalInitialHistorySync) {
+            if (walfCompanionFinishTries++ < 30) {
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2 * NSEC_PER_SEC)),
+                               dispatch_get_main_queue(), ^{
+                    WALFFinishCompanionBootstrap();
+                });
+            }
+            return;
+        }
+        if (walfCompanionFinishRunning) return;
+        walfCompanionFinishRunning = YES;
+        @try {
+            if (!walfCompanionInitialCalled) {
+                walfCompanionInitialCalled = YES;
+                walfOriginalInitialHistorySync(bootstrap, sel_registerName("handleInitialHistorySync"));
+            }
+        } @catch (NSException *exception) {
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            @try {
+                if (!walfCompanionSecurityCalled && walfOriginalSecuritySetting) {
+                    walfCompanionSecurityCalled = YES;
+                    walfOriginalSecuritySetting(bootstrap, sel_registerName("handleSecurityNotificationSetting"));
+                }
+            } @catch (NSException *exception) {
+            }
+            walfCompanionFinishRunning = NO;
+        });
+    });
+}
+
+static void WALFCompanionInitialHistorySync(id self, SEL _cmd) {
+    WALFDiagSeen(WALFDiagCompanion);
+    walfCompanionInitialCalled = YES;
+    if (walfOriginalInitialHistorySync) walfOriginalInitialHistorySync(self, _cmd);
+}
+
+static void WALFCompanionSecuritySetting(id self, SEL _cmd) {
+    WALFDiagSeen(WALFDiagCompanion);
+    walfCompanionSecurityCalled = YES;
+    if (walfOriginalSecuritySetting) walfOriginalSecuritySetting(self, _cmd);
+}
+
+static void WALFCompanionCriticalBlock(id self, SEL _cmd, id argument) {
+    WALFDiagSeen(WALFDiagCompanion);
+    if (walfCompanionBootstrap != self) {
+        walfCompanionBootstrap = self;
+        walfCompanionInitialCalled = NO;
+        walfCompanionSecurityCalled = NO;
+        walfCompanionForceScheduled = NO;
+        walfCompanionFinishTries = 0;
+    }
+    if (!walfCompanionForceScheduled) {
+        walfCompanionForceScheduled = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(25 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            WALFFinishCompanionBootstrap();
+        });
+    }
+    if (walfOriginalCriticalBlock) walfOriginalCriticalBlock(self, _cmd, argument);
+}
+
+static void WALFCompanionHistoryFailure(id self, SEL _cmd, id reason) {
+    WALFDiagSeen(WALFDiagCompanion);
+    if (walfOriginalHistoryFailure) walfOriginalHistoryFailure(self, _cmd, reason);
+}
+
+static void WALFCompanionHistoryMessage(id self, SEL _cmd, id message, id stanza) {
+    WALFDiagSeen(WALFDiagCompanion);
+    BOOL bootstrapInline = NO;
+    @try {
+        id syncType = [message valueForKeyPath:@"historySyncNotification.syncType"];
+        id hasInline = [message valueForKeyPath:@"historySyncNotification.hasInitialHistBootstrapInlinePayload"];
+        bootstrapInline = [syncType respondsToSelector:@selector(integerValue)] &&
+                          [syncType integerValue] == 0 &&
+                          [hasInline respondsToSelector:@selector(boolValue)] &&
+                          [hasInline boolValue];
+    } @catch (NSException *exception) {
+        bootstrapInline = NO;
+    }
+    if (walfOriginalHistoryMessage) walfOriginalHistoryMessage(self, _cmd, message, stanza);
+    if (bootstrapInline && !walfCompanionBootstrapSeen) {
+        walfCompanionBootstrapSeen = YES;
+        walfCompanionForceInitialSync = YES;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(6 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{
+            WALFFinishCompanionBootstrap();
+        });
+    }
+}
+
+static BOOL WALFCompanionIsInitialSyncFinished(id self, SEL _cmd) {
+    WALFDiagSeen(WALFDiagCompanion);
+    BOOL result = walfOriginalInitialSyncFinished ? walfOriginalInitialSyncFinished(self, _cmd) : NO;
+    return walfCompanionForceInitialSync ? YES : result;
+}
+
+static void WALFCompanionRunWhenInitialSyncFinished(id self, SEL _cmd, id block) {
+    WALFDiagSeen(WALFDiagCompanion);
+    if (block) {
+        BOOL realFinished = NO;
+        @try {
+            if (walfOriginalInitialSyncFinished)
+                realFinished = walfOriginalInitialSyncFinished(self, sel_registerName("isInitialSyncFinished"));
+        } @catch (NSException *exception) {
+            realFinished = NO;
+        }
+        if (!realFinished) {
+            walfCompanionForceInitialSync = YES;
+            @try {
+                void (^continuation)(void) = (void (^)(void))block;
+                continuation();
+                return;
+            } @catch (NSException *exception) {
+            }
+        }
+    }
+    if (walfOriginalRunWhenInitialSyncFinished)
+        walfOriginalRunWhenInitialSyncFinished(self, _cmd, block);
+}
+
+static void WALFCompanionLogoutAuthenticated(id self, SEL _cmd, long long reason, BOOL restart, id context) {
+    WALFDiagSeen(WALFDiagCompanion);
+    if (reason == 11) {
+        // history_sync_timeout: finish the bootstrap instead of unlinking.
+        WALFFinishCompanionBootstrap();
+        return;
+    }
+    if (walfOriginalLogoutAuthenticated)
+        walfOriginalLogoutAuthenticated(self, _cmd, reason, restart, context);
+}
+
+static void WALFCompanionLogoutCompanion(id self, SEL _cmd, long long reason, id context, id completion) {
+    WALFDiagSeen(WALFDiagCompanion);
+    if (walfOriginalLogoutCompanion)
+        walfOriginalLogoutCompanion(self, _cmd, reason, context, completion);
+}
+
+static BOOL walfCompanionCleanerDone;
+static BOOL walfCompanionBootstrapDone;
+static BOOL walfCompanionServiceDone;
+
+static Class WALFCompanionBootstrapClass(void) {
+    Class cls = NSClassFromString(@"WACompanionRegistration.CompanionBootstrapLoading");
+    if (!cls) cls = NSClassFromString(@"_TtC23WACompanionRegistration25CompanionBootstrapLoading");
+    return cls;
+}
+
+static BOOL WALFInstallCompanionHistoryHooks(void) {
+    if (!fixCompanionSyncEnabled) return YES;
+    BOOL anyClass = NO;
+
+    if (!walfCompanionCleanerDone) {
+        Class cleaner = NSClassFromString(@"WAAccountCleaner");
+        if (cleaner) {
+            walfCompanionCleanerDone = YES;
+            anyClass = YES;
+            IMP authenticated = WALFHookValidatedMethod(cleaner,
+                "logoutAuthenticatedCompanionWithReason:shouldRestartIfPossible:userContext:",
+                "v", "qB@", (IMP)WALFCompanionLogoutAuthenticated);
+            if (authenticated) {
+                walfOriginalLogoutAuthenticated = (void *)authenticated;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+            IMP companion = WALFHookValidatedMethod(cleaner,
+                "logoutCompanionWithReason:userContext:completion:",
+                "v", "q@@", (IMP)WALFCompanionLogoutCompanion);
+            if (companion) {
+                walfOriginalLogoutCompanion = (void *)companion;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+        }
+    }
+
+    if (!walfCompanionBootstrapDone) {
+        Class bootstrap = WALFCompanionBootstrapClass();
+        if (bootstrap) {
+            walfCompanionBootstrapDone = YES;
+            anyClass = YES;
+            IMP initial = WALFHookValidatedMethod(bootstrap, "handleInitialHistorySync",
+                "v", "", (IMP)WALFCompanionInitialHistorySync);
+            if (initial) {
+                walfOriginalInitialHistorySync = (void *)initial;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+            IMP security = WALFHookValidatedMethod(bootstrap, "handleSecurityNotificationSetting",
+                "v", "", (IMP)WALFCompanionSecuritySetting);
+            if (security) {
+                walfOriginalSecuritySetting = (void *)security;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+            IMP critical = WALFHookValidatedMethod(bootstrap, "handleSyncdCriticalBlockCollection:",
+                "v", "@", (IMP)WALFCompanionCriticalBlock);
+            if (critical) {
+                walfOriginalCriticalBlock = (void *)critical;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+            IMP failure = WALFHookValidatedMethod(bootstrap, "handleHistorySyncFailure:",
+                "v", "@", (IMP)WALFCompanionHistoryFailure);
+            if (failure) {
+                walfOriginalHistoryFailure = (void *)failure;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+        }
+    }
+
+    if (!walfCompanionServiceDone) {
+        Class service = NSClassFromString(@"WAHistorySyncCompanionService");
+        if (service) {
+            walfCompanionServiceDone = YES;
+            anyClass = YES;
+            IMP message = WALFHookValidatedMethod(service, "handleMessage:stanza:",
+                "v", "@@", (IMP)WALFCompanionHistoryMessage);
+            if (message) {
+                walfOriginalHistoryMessage = (void *)message;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+            IMP finished = WALFHookValidatedMethod(service, "isInitialSyncFinished",
+                "B", "", (IMP)WALFCompanionIsInitialSyncFinished);
+            if (finished) {
+                walfOriginalInitialSyncFinished = (void *)finished;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+            IMP runWhen = WALFHookValidatedMethod(service, "runWhenInitialSyncFinished:",
+                "v", "@", (IMP)WALFCompanionRunWhenInitialSyncFinished);
+            if (runWhen) {
+                walfOriginalRunWhenInitialSyncFinished = (void *)runWhen;
+                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
+            }
+        }
+    }
+
+    if (!anyClass) WALFDiagFail(WALFDiagCompanion, WALFDiagNoClass);
+    return walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone;
+}
+
+static void WALFScheduleCompanionHooks(void) {
+    if (!fixCompanionSyncEnabled) return;
+    WALFInstallCompanionHistoryHooks();
+    if (walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone) return;
+    const int delays[] = {1, 3, 6, 10, 20};
+    for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
+                       dispatch_get_main_queue(), ^{
+            if (fixCompanionSyncEnabled) WALFInstallCompanionHistoryHooks();
+        });
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Helper: component-wise version comparison (fixes "15.1" vs "15.1.0")
 // ---------------------------------------------------------------------------
 static BOOL WALFVersionNotOlder(NSString *candidate, NSOperatingSystemVersion actual) {
@@ -1067,6 +1381,7 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         hideBannerEnabled = WALFBool(hookSettings, @"HideUpdateBanner");
         hideAlertsEnabled = WALFBool(hookSettings, @"HideUpdateAlerts");
         hideJailbreakEnabled = WALFBool(hookSettings, @"HideJailbreakFlag");
+        fixCompanionSyncEnabled = WALFBool(hookSettings, @"FixCompanionSync");
 
         if (!spoofAppEnabled) {
             WALFDiagSet(WALFDiagAppPayload, WALFDiagOff);
@@ -1080,6 +1395,7 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         if (!blockExpiryEnabled) WALFDiagSet(WALFDiagExpiry, WALFDiagOff);
         if (!hideBannerEnabled && !hideAlertsEnabled) WALFDiagSet(WALFDiagBanner, WALFDiagOff);
         if (!hideJailbreakEnabled) WALFDiagSet(WALFDiagOSLocal, WALFDiagOff); // consistent Off state
+        if (!fixCompanionSyncEnabled) WALFDiagSet(WALFDiagCompanion, WALFDiagOff);
 
         WALFScheduleStatus();
 
@@ -1191,5 +1507,9 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         if (hideBannerEnabled || hideAlertsEnabled || blockExpiryEnabled) WALFInstallExpiryWarningFilter();
 
         if (hideJailbreakEnabled) WALFInstallJailbreakFlagHooks();
+
+        // Companion history-sync bootstrap hooks load with Swift frameworks,
+        // so install now and retry briefly while they register.
+        WALFScheduleCompanionHooks();
     }
 }

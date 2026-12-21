@@ -51,6 +51,10 @@ No Logos is used: hooks are installed with the Objective-C runtime,
     date is moved one year out, expiry dates are moved one year out, and
     `appExpirationDeviceDateFromServer` is hidden from `NSUserDefaults`
   - Optional local-notification keep-alive (`WAMessage needsLocalNotification`)
+- **Companion chat sync fix** (default on): completes the companion
+  history-sync bootstrap after linking this iPhone as a companion device and
+  blocks only the `history_sync_timeout` logout (reason 11) that otherwise
+  leaves WhatsApp on "Loading chats..." and disconnects after about a minute.
 - **Optional jailbreak-flag hiding** (off by default): imports such as
   `WAGetIsDeviceJailbroken` return `NO`, `WamEventDaily iphone_jailbroken`
   reports `0.0`.
@@ -88,6 +92,7 @@ have its own copy.
 | `HideUpdateAlerts` | ON | Drop forced-update screens and single-button update alerts |
 | `BlockBuildExpiry` | ON | Treat the WhatsApp build as never expired |
 | `KeepLocalNotifications` | ON | Keep `WAMessage needsLocalNotification` returning `YES` |
+| `FixCompanionSync` | ON | Complete the companion history-sync bootstrap and block the `history_sync_timeout` logout |
 | `HideJailbreakFlag` | OFF | Report common jailbreak checks as negative |
 | `StatusDiagnostics` | OFF | Collect `/Documents/WhatsAppLegacyFix/hook-status.plist` in each app |
 
@@ -201,5 +206,5 @@ See `THIRD_PARTY_LICENSES.md` (also installed under
 `Library/Application Support/WhatsAppLegacyFix/`). In short: this project
 builds on research and code patterns from **WAOSVersion** (551UK),
 **WAImmortal** (TurkBro / teebee1337, MIT), **Axolotl** (macthemes),
-**blockWAUpdates** (0xkuj, GPLv3) and **fckzck**. WhatsApp is a trademark of
-Meta Platforms, Inc.
+**blockWAUpdates** (0xkuj, GPLv3), **fckzck** and **FckZck-Revival**
+(elpapafrita23). WhatsApp is a trademark of Meta Platforms, Inc.

@@ -184,6 +184,27 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>COMPANION LINKING &amp; CHAT SYNC</string>
+			<key>footerText</key>
+			<string>Completes WhatsApp's history-sync bootstrap after linking this iPhone as a companion device and blocks the history_sync_timeout logout that otherwise leaves it on "Loading chats..." and disconnects after about a minute. If it was already unlinked, unlink and link the device again after enabling this.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>FixCompanionSync</string>
+			<key>label</key>
+			<string>Fix Companion Chat Sync</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>PRIVACY</string>
 			<key>footerText</key>
 			<string>Optional. Reports to WhatsApp that the device does not appear jailbroken. Off by default; leave off unless you know you need it.</string>
