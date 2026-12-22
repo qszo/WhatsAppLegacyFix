@@ -60,9 +60,9 @@ No Logos is used: hooks are installed with the Objective-C runtime,
   leaves WhatsApp on "Loading chats..." and disconnects after about a minute.
   It no longer marks the initial sync as finished early, and it asks the
   primary phone for the full chat history at link time (`requireFullSync` and
-  higher history limits on `DeviceProps` / `HistorySyncConfig`), so contacts,
-  chats and message sessions are actually delivered instead of only the
-  inline bootstrap.
+  higher history limits on the pairing client-props), so contacts, chats and
+  message sessions are actually delivered instead of only the inline
+  bootstrap.
 - **Optional jailbreak-flag hiding** (off by default): imports such as
   `WAGetIsDeviceJailbroken` return `NO`, `WamEventDaily iphone_jailbroken`
   reports `0.0`.
@@ -158,8 +158,8 @@ make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 make clean package FINALPACKAGE=1
 ```
 
-Output: `packages/com.whatsapplegacyfix_1.0.8_iphoneos-arm64.deb` (rootless)
-and `packages/com.whatsapplegacyfix_1.0.8_iphoneos-arm.deb` (rootful).
+Output: `packages/com.whatsapplegacyfix_1.0.9_iphoneos-arm64.deb` (rootless)
+and `packages/com.whatsapplegacyfix_1.0.9_iphoneos-arm.deb` (rootful).
 
 Make sure `layout/DEBIAN/postinst` and `layout/DEBIAN/postrm` are executable
 (`chmod +x`) — git only records that bit if it was set before committing. The

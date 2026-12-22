@@ -1,6 +1,6 @@
 Package: com.whatsapplegacyfix
 Name: WhatsAppLegacyFix
-Version: 1.0.8
+Version: 1.0.9
 Architecture: iphoneos-arm
 Description: Unified compatibility tweak for WhatsApp on iOS 14.0 through early iOS 15 (rootful and rootless). Spoofs the WhatsApp app version and iOS version/build, blocks build expiry, and filters update banners, alerts and expiry warnings. No options are stored in the tweak dylib; configure in Settings > WhatsAppLegacyFix.
 Maintainer: WhatsAppLegacyFix

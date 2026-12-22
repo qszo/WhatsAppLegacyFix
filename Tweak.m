@@ -280,51 +280,29 @@ static BOOL WALFIntEncodingIs64(const char *enc) {
     return enc[0] == 'q' || enc[0] == 'Q' || enc[0] == 'l' || enc[0] == 'L';
 }
 
-static BOOL WALFInstallIntAccessor(Class cls, NSString *getterName, NSString *setterName, int value) {
-    SEL setter = NSSelectorFromString(setterName);
+// Hook only the getter. Replacing the generated protobuf setters changed
+// internal state while WhatsApp was building its client payload and crashed at
+// launch; getter hooks (the approach used by WALegacy) are enough because the
+// payload serializer reads the getters and are safe to call at any time.
+static BOOL WALFInstallIntGetter(Class cls, NSString *getterName, int value) {
     SEL getter = NSSelectorFromString(getterName);
-    Method setterMethod = WALFResolveMethod(cls, setter, NO);
-    if (!setterMethod || method_getNumberOfArguments(setterMethod) != 3) return NO;
-    char setterResult[16] = {0}, setterArgument[16] = {0};
-    method_getReturnType(setterMethod, setterResult, sizeof(setterResult));
-    method_getArgumentType(setterMethod, 2, setterArgument, sizeof(setterArgument));
-    if (strcmp(setterResult, "v")) return NO;
-    if (!WALFIntEncodingSupported(setterArgument)) return NO;
-    IMP originalSet = method_getImplementation(setterMethod);
-    if (!originalSet) return NO;
-    if (WALFIntEncodingIs64(setterArgument)) {
-        class_replaceMethod(cls, setter, imp_implementationWithBlock(^(id receiver, long long ignored) {
-            (void)ignored;
-            WALFDiagSeen(WALFDiagAppPayload);
-            ((void (*)(id, SEL, long long))originalSet)(receiver, setter, (long long)value);
-        }), method_getTypeEncoding(setterMethod));
-    } else {
-        class_replaceMethod(cls, setter, imp_implementationWithBlock(^(id receiver, int ignored) {
-            (void)ignored;
-            WALFDiagSeen(WALFDiagAppPayload);
-            ((void (*)(id, SEL, int))originalSet)(receiver, setter, value);
-        }), method_getTypeEncoding(setterMethod));
-    }
     Method getterMethod = WALFResolveMethod(cls, getter, NO);
-    if (getterMethod && method_getNumberOfArguments(getterMethod) == 2) {
-        char getterResult[16] = {0};
-        method_getReturnType(getterMethod, getterResult, sizeof(getterResult));
-        IMP originalGet = method_getImplementation(getterMethod);
-        if (originalGet && WALFIntEncodingSupported(getterResult)) {
-            if (WALFIntEncodingIs64(getterResult)) {
-                class_replaceMethod(cls, getter, imp_implementationWithBlock(^long long(id receiver) {
-                    (void)((long long (*)(id, SEL))originalGet)(receiver, getter);
-                    WALFDiagSeen(WALFDiagAppPayload);
-                    return (long long)value;
-                }), method_getTypeEncoding(getterMethod));
-            } else {
-                class_replaceMethod(cls, getter, imp_implementationWithBlock(^int(id receiver) {
-                    (void)((int (*)(id, SEL))originalGet)(receiver, getter);
-                    WALFDiagSeen(WALFDiagAppPayload);
-                    return value;
-                }), method_getTypeEncoding(getterMethod));
-            }
-        }
+    if (!getterMethod || method_getNumberOfArguments(getterMethod) != 2) return NO;
+    char getterResult[16] = {0};
+    method_getReturnType(getterMethod, getterResult, sizeof(getterResult));
+    if (!WALFIntEncodingSupported(getterResult)) return NO;
+    if (WALFIntEncodingIs64(getterResult)) {
+        class_replaceMethod(cls, getter, imp_implementationWithBlock(^long long(id receiver) {
+            (void)receiver;
+            WALFDiagSeen(WALFDiagAppPayload);
+            return (long long)value;
+        }), method_getTypeEncoding(getterMethod));
+    } else {
+        class_replaceMethod(cls, getter, imp_implementationWithBlock(^int(id receiver) {
+            (void)receiver;
+            WALFDiagSeen(WALFDiagAppPayload);
+            return value;
+        }), method_getTypeEncoding(getterMethod));
     }
     return YES;
 }
@@ -362,10 +340,10 @@ static void WALFInstallAppVersionHooks(void) {
     if (!cls) {
         WALFDiagSet(WALFDiagAppPayload, WALFDiagNoClass);
     } else {
-        BOOL installed = WALFInstallIntAccessor(cls, @"primary", @"setPrimary:", appVerPrimary);
-        installed |= WALFInstallIntAccessor(cls, @"secondary", @"setSecondary:", appVerSecondary);
-        installed |= WALFInstallIntAccessor(cls, @"tertiary", @"setTertiary:", appVerTertiary);
-        installed |= WALFInstallIntAccessor(cls, @"quaternary", @"setQuaternary:", appVerQuaternary);
+        BOOL installed = WALFInstallIntGetter(cls, @"primary", appVerPrimary);
+        installed |= WALFInstallIntGetter(cls, @"secondary", appVerSecondary);
+        installed |= WALFInstallIntGetter(cls, @"tertiary", appVerTertiary);
+        installed |= WALFInstallIntGetter(cls, @"quaternary", appVerQuaternary);
 
         if (installed) {
             WALFDiagSuccess(WALFDiagAppPayload, WALFDiagInstalled);
@@ -374,18 +352,6 @@ static void WALFInstallAppVersionHooks(void) {
         }
     }
     WALFInstallBuildIdentityHooks();
-}
-
-static void WALFScheduleBuildIdentityHooks(void) {
-    // SharedModules exports can resolve after the main binary finishes
-    // launching, so retry briefly while the framework binds its symbols.
-    const int delays[] = {3, 10, 20};
-    for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
-                       dispatch_get_main_queue(), ^{
-            if (spoofAppEnabled) WALFInstallBuildIdentityHooks();
-        });
-    }
 }
 
 // Local Info.plist version spoof. Some in-app "device no longer supported"
@@ -1501,8 +1467,6 @@ static BOOL WALFInstallCompanionHistoryHooks(void) {
         }
     }
 
-    WALFInstallFullHistoryHooks();
-
     if (!anyClass) WALFDiagFail(WALFDiagCompanion, WALFDiagNoClass);
     return walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone;
 }
@@ -1510,15 +1474,17 @@ static BOOL WALFInstallCompanionHistoryHooks(void) {
 static void WALFScheduleCompanionHooks(void) {
     if (!fixCompanionSyncEnabled) return;
     WALFInstallCompanionHistoryHooks();
-    if (!(walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone &&
-          walfFullSyncPairHooked)) {
-        const int delays[] = {1, 3, 6, 10, 20};
-        for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
-                           dispatch_get_main_queue(), ^{
-                if (fixCompanionSyncEnabled) WALFInstallCompanionHistoryHooks();
-            });
-        }
+    // Keep the constructor minimal: the pair-request hook is installed after
+    // launch like the other companion retries, and only touches the exact
+    // WADevicePairingSession method (no class-list enumeration).
+    const int delays[] = {1, 3, 6, 10, 20};
+    for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
+                       dispatch_get_main_queue(), ^{
+            if (!fixCompanionSyncEnabled) return;
+            WALFInstallCompanionHistoryHooks();
+            WALFInstallFullHistoryHooks();
+        });
     }
 }
 
@@ -1609,7 +1575,6 @@ __attribute__((constructor)) static void WALFInitialize(void) {
                 appVerQuaternary = parts[3];
             }
             WALFInstallAppVersionHooks();
-            WALFScheduleBuildIdentityHooks();
             WALFInstallBundleVersionHooks();
             if (WALFBool(hookSettings, @"KeepLocalNotifications")) WALFInstallLocalNotificationHook();
         }
