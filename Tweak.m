@@ -1226,12 +1226,18 @@ static void WALFInstallFullHistoryHooks(void) {
     if (WALFInstallPairRequestHook())
         WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
 
-    // NOTE: this enumerates the full Objective-C class list and forces Swift
-    // metadata realization, so it must only run after WhatsApp has finished
-    // launching (never from the dylib constructor).
-    unsigned int classCount = 0;
-    Class *classes = objc_copyClassList(&classCount);
+    // NOTE: use objc_getClassList(), NOT objc_copyClassList(). The latter
+    // calls realizeAllClasses(), which forces Swift metadata initialization
+    // for every class in WhatsApp; on iOS 14.5.1 one of WhatsApp 25.1.83's
+    // lazy metadata initializers binds a symbol late and makes dyld halt the
+    // app at launch. objc_getClassList() only reads the registered class table
+    // and finds the Objective-C protobuf classes without realizing Swift
+    // metadata.
+    int classCount = objc_getClassList(NULL, 0);
+    if (classCount <= 0) return;
+    Class *classes = (Class *)malloc(sizeof(Class) * (NSUInteger)classCount);
     if (!classes) return;
+    classCount = objc_getClassList(classes, classCount);
     SEL initSelector = sel_registerName("init");
     for (unsigned int i = 0; i < classCount; i++) {
         Class cls = classes[i];
