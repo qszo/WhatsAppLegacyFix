@@ -1189,7 +1189,6 @@ static IMP WALFHookValidatedMethod(Class cls, const char *selectorName, const ch
 // whole history and never send RECENT/FULL chunks, leaving only a few
 // contacts and no usable Signal sessions. The generated protobuf class names
 // and setters differ between builds, so KVC is used and failures are ignored.
-static NSMutableSet *walfFullSyncHookedClasses;
 static BOOL walfFullSyncPairHooked;
 static void (*walfOriginalPairRequest)(id, SEL, id, id, id, id, id, id, id, id, id);
 
@@ -1249,56 +1248,17 @@ static BOOL WALFInstallPairRequestHook(void) {
 
 static void WALFInstallFullHistoryHooks(void) {
     if (!fixCompanionSyncEnabled) return;
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        walfFullSyncHookedClasses = [NSMutableSet set];
-    });
-
+    // The pair-request hook is the only full-history hook we need. Do NOT
+    // enumerate the Objective-C class list here: on iOS both
+    // objc_getClassList() and objc_copyClassList() call realizeAllClasses(),
+    // which forces Swift metadata initialization for every class in WhatsApp.
+    // One of WhatsApp 25.1.83's lazy metadata initializers binds a symbol late
+    // during that scan and makes dyld halt the app at launch. Forcing
+    // requireFullSync on the pairing client-props is the exact point where the
+    // value is serialized into the pair request, so class enumeration adds
+    // nothing but crash risk.
     if (WALFInstallPairRequestHook())
         WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
-
-    // NOTE: use objc_getClassList(), NOT objc_copyClassList(). The latter
-    // calls realizeAllClasses(), which forces Swift metadata initialization
-    // for every class in WhatsApp; on iOS 14.5.1 one of WhatsApp 25.1.83's
-    // lazy metadata initializers binds a symbol late and makes dyld halt the
-    // app at launch. objc_getClassList() only reads the registered class table
-    // and finds the Objective-C protobuf classes without realizing Swift
-    // metadata.
-    int classCount = objc_getClassList(NULL, 0);
-    if (classCount <= 0) return;
-    Class *classes = (Class *)malloc(sizeof(Class) * (NSUInteger)classCount);
-    if (!classes) return;
-    classCount = objc_getClassList(classes, classCount);
-    SEL initSelector = sel_registerName("init");
-    for (unsigned int i = 0; i < classCount; i++) {
-        Class cls = classes[i];
-        const char *name = class_getName(cls);
-        if (!name) continue;
-        BOOL match = strstr(name, "DeviceProps") != NULL ||
-                     (strstr(name, "HistorySync") != NULL && strstr(name, "Config") != NULL);
-        if (!match) continue;
-        NSString *key = [NSString stringWithUTF8String:name];
-        if (!key || [walfFullSyncHookedClasses containsObject:key]) continue;
-        Method method = class_getInstanceMethod(cls, initSelector);
-        if (!method || method_getNumberOfArguments(method) != 2) continue;
-        char type[16] = {0};
-        method_getReturnType(method, type, sizeof(type));
-        if (type[0] != '@') continue;
-        IMP original = method_getImplementation(method);
-        if (!original) continue;
-        // Capture this class's own original IMP in a block so that nested
-        // subclass/superclass hooks call the real init exactly once.
-        IMP replacement = imp_implementationWithBlock(^id(id self) {
-            id result = ((id (*)(id, SEL))original)(self, initSelector);
-            WALFForceFullHistoryConfig(result);
-            return result;
-        });
-        if (!replacement) continue;
-        [walfFullSyncHookedClasses addObject:key];
-        class_replaceMethod(cls, initSelector, replacement, method_getTypeEncoding(method));
-        WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
-    }
-    free(classes);
 }
 
 static void WALFFinishCompanionBootstrap(void) {
@@ -1541,6 +1501,8 @@ static BOOL WALFInstallCompanionHistoryHooks(void) {
         }
     }
 
+    WALFInstallFullHistoryHooks();
+
     if (!anyClass) WALFDiagFail(WALFDiagCompanion, WALFDiagNoClass);
     return walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone;
 }
@@ -1548,7 +1510,8 @@ static BOOL WALFInstallCompanionHistoryHooks(void) {
 static void WALFScheduleCompanionHooks(void) {
     if (!fixCompanionSyncEnabled) return;
     WALFInstallCompanionHistoryHooks();
-    if (!(walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone)) {
+    if (!(walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone &&
+          walfFullSyncPairHooked)) {
         const int delays[] = {1, 3, 6, 10, 20};
         for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
@@ -1556,17 +1519,6 @@ static void WALFScheduleCompanionHooks(void) {
                 if (fixCompanionSyncEnabled) WALFInstallCompanionHistoryHooks();
             });
         }
-    }
-    // Full-history discovery calls objc_copyClassList(), which realizes Swift
-    // metadata and triggers lazy symbol binding in WhatsApp. Doing that inside
-    // this dylib's constructor aborts the app in dyld, so wait until the app
-    // has finished launching before scanning classes.
-    const int fullDelays[] = {3, 10, 20, 45};
-    for (unsigned i = 0; i < sizeof(fullDelays) / sizeof(fullDelays[0]); i++) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)fullDelays[i] * NSEC_PER_SEC),
-                       dispatch_get_main_queue(), ^{
-            if (fixCompanionSyncEnabled) WALFInstallFullHistoryHooks();
-        });
     }
 }
 
