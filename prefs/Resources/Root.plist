@@ -186,7 +186,7 @@
 			<key>label</key>
 			<string>COMPANION LINKING &amp; CHAT SYNC</string>
 			<key>footerText</key>
-			<string>Completes WhatsApp's history-sync bootstrap after linking this iPhone as a companion device and blocks the history_sync_timeout logout that otherwise leaves it on "Loading chats..." and disconnects after about a minute. If it was already unlinked, unlink and link the device again after enabling this.</string>
+			<string>Completes WhatsApp's history-sync bootstrap after linking this iPhone as a companion device, asks the primary phone for the full chat history, and blocks the history_sync_timeout logout that otherwise leaves it on "Loading chats..." and disconnects after about a minute. If it was already unlinked, unlink and link the device again after enabling this.</string>
 		</dict>
 		<dict>
 			<key>cell</key>

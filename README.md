@@ -26,6 +26,10 @@ No Logos is used: hooks are installed with the Objective-C runtime,
   - SharedModules `WABuildVersion`, `WABuildHash` (MD5 of the version string),
     `WABuildDate`
   - App-version token in `WABuildHTTPUserAgentString`
+  - Local `CFBundleShortVersionString` / `CFBundleVersion` reads
+    (`NSBundle` and `CFBundleGetValueForInfoDictionaryKey`) so in-app
+    "device no longer supported" checks see the same spoofed version
+    (`26.49.75`)
 - **iOS version and build spoof**:
   - Device-matched defaults: the newest iOS release that still supports the
     device model, derived from the hardware identifier (`hw.machine`)
@@ -55,6 +59,11 @@ No Logos is used: hooks are installed with the Objective-C runtime,
   history-sync bootstrap after linking this iPhone as a companion device and
   blocks only the `history_sync_timeout` logout (reason 11) that otherwise
   leaves WhatsApp on "Loading chats..." and disconnects after about a minute.
+  It no longer marks the initial sync as finished early, and it asks the
+  primary phone for the full chat history at link time (`requireFullSync` and
+  higher history limits on `DeviceProps` / `HistorySyncConfig`), so contacts,
+  chats and message sessions are actually delivered instead of only the
+  inline bootstrap.
 - **Optional jailbreak-flag hiding** (off by default): imports such as
   `WAGetIsDeviceJailbroken` return `NO`, `WamEventDaily iphone_jailbroken`
   reports `0.0`.
@@ -92,7 +101,7 @@ have its own copy.
 | `HideUpdateAlerts` | ON | Drop forced-update screens and single-button update alerts |
 | `BlockBuildExpiry` | ON | Treat the WhatsApp build as never expired |
 | `KeepLocalNotifications` | ON | Keep `WAMessage needsLocalNotification` returning `YES` |
-| `FixCompanionSync` | ON | Complete the companion history-sync bootstrap and block the `history_sync_timeout` logout |
+| `FixCompanionSync` | ON | Complete the companion history-sync bootstrap, request full chat history at link time, and block the `history_sync_timeout` logout |
 | `HideJailbreakFlag` | OFF | Report common jailbreak checks as negative |
 | `StatusDiagnostics` | OFF | Collect `/Documents/WhatsAppLegacyFix/hook-status.plist` in each app |
 
@@ -130,6 +139,10 @@ it never overwrites existing choices on upgrade.
    stays inactive (fail-closed), so nothing is half-configured.
 3. Fully close and reopen WhatsApp.
 
+If the iPhone is already linked as a companion, unlink it from the primary
+phone and link it again after installing or updating. The full-history request
+is sent in the pairing request, so it only takes effect on a new link.
+
 Uninstalling removes the global settings file and the per-app settings/status
 files this tweak wrote.
 
@@ -146,8 +159,8 @@ make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 make clean package FINALPACKAGE=1
 ```
 
-Output: `packages/com.whatsapplegacyfix_1.0.0_iphoneos-arm64.deb` (rootless)
-and `packages/com.whatsapplegacyfix_1.0.0_iphoneos-arm.deb` (rootful).
+Output: `packages/com.whatsapplegacyfix_1.0.4_iphoneos-arm64.deb` (rootless)
+and `packages/com.whatsapplegacyfix_1.0.4_iphoneos-arm.deb` (rootful).
 
 Make sure `layout/DEBIAN/postinst` and `layout/DEBIAN/postrm` are executable
 (`chmod +x`) — git only records that bit if it was set before committing. The

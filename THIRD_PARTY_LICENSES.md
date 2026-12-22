@@ -88,12 +88,15 @@ SOFTWARE.
 ## FckZck-Revival (elpapafrita23)
 
 - Project: FckZck-Revival
-- Used for: the companion history-sync bootstrap and `history_sync_timeout`
-  workaround (`WACompanionRegistration.CompanionBootstrapLoading`,
-  `WAHistorySyncCompanionService` and `WAAccountCleaner` hooks) that prevents
-  WhatsApp from unloading a linked companion device after the "Loading chats"
-  timeout. The implementation here is re-expressed with validated
-  Objective-C runtime hooks.
+- Used for: the companion history-sync bootstrap, `history_sync_timeout`
+  workaround and full-history request (`WACompanionRegistration.CompanionBootstrapLoading`,
+  `WAHistorySyncCompanionService`, `WAAccountCleaner`,
+  `WADevicePairingSession` and `DeviceProps` / `HistorySyncConfig` hooks) that
+  prevents WhatsApp from unloading a linked companion device after the
+  "Loading chats" timeout and makes the primary send the full chat history.
+  Also the local `NSBundle` / `CFBundle` version-spoof pattern. The
+  implementation here is re-expressed with validated Objective-C runtime
+  hooks.
 - License: no license file was included in the upstream snapshot reviewed
   while building this project. Check the upstream repository before
   redistributing.
