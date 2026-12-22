@@ -94,7 +94,7 @@ SOFTWARE.
   `WADevicePairingSession` and `DeviceProps` / `HistorySyncConfig` hooks) that
   prevents WhatsApp from unloading a linked companion device after the
   "Loading chats" timeout and makes the primary send the full chat history.
-  Also the local `NSBundle` / `CFBundle` version-spoof pattern. The
+  Also the local `NSBundle` version-spoof pattern. The
   implementation here is re-expressed with validated Objective-C runtime
   hooks.
 - License: no license file was included in the upstream snapshot reviewed

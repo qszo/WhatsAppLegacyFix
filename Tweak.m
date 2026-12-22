@@ -361,10 +361,10 @@ static void WALFInstallAppVersionHooks(void) {
 // checks read CFBundleShortVersionString / CFBundleVersion from the main
 // bundle instead of the version sent in the client payload, which can make
 // sending messages fail even though the server-facing version is spoofed.
-// The build number is the payload version without its leading component
-// (2.26.49.75 -> 26.49.75), matching the App Store build numbering.
+// Only the main bundle is matched, and its pointers are cached before the
+// hooks are installed so the hooks never call back into NSBundle/CFBundle.
 static NSString *walfBundleSpoofVersion;
-static CFTypeRef (*walfOriginalCFBundleValue)(CFBundleRef, CFStringRef);
+static NSBundle *walfMainBundle;
 static void *walfOriginalBundleInfoKey;
 static void *walfOriginalBundleInfoDict;
 
@@ -375,27 +375,17 @@ static NSString *WALFBundleSpoofValue(NSString *key) {
     return nil;
 }
 
-static CFTypeRef WALFCFBundleValue(CFBundleRef bundle, CFStringRef key) {
-    CFTypeRef result = walfOriginalCFBundleValue ? walfOriginalCFBundleValue(bundle, key) : NULL;
-    if (bundle && bundle == CFBundleGetMainBundle() && key) {
-        NSString *value = WALFBundleSpoofValue((__bridge NSString *)key);
-        if (value) return (__bridge CFTypeRef)value;
-    }
-    return result;
-}
-
 static id WALFBundleInfoKey(id self, SEL _cmd, NSString *key) {
-    id result = ((id (*)(id, SEL, id))walfOriginalBundleInfoKey)(self, _cmd, key);
-    if (spoofAppEnabled && self == [NSBundle mainBundle]) {
+    if (spoofAppEnabled && self && self == walfMainBundle) {
         NSString *value = WALFBundleSpoofValue(key);
         if (value) return value;
     }
-    return result;
+    return ((id (*)(id, SEL, id))walfOriginalBundleInfoKey)(self, _cmd, key);
 }
 
 static NSDictionary *WALFBundleInfoDictionary(id self, SEL _cmd) {
     NSDictionary *result = ((NSDictionary *(*)(id, SEL))walfOriginalBundleInfoDict)(self, _cmd);
-    if (spoofAppEnabled && self == [NSBundle mainBundle] && walfBundleSpoofVersion) {
+    if (spoofAppEnabled && self && self == walfMainBundle && walfBundleSpoofVersion) {
         NSMutableDictionary *copy = [NSMutableDictionary dictionaryWithDictionary:result ?: @{}];
         copy[@"CFBundleShortVersionString"] = walfBundleSpoofVersion;
         copy[@"CFBundleVersion"] = walfBundleSpoofVersion;
@@ -408,9 +398,13 @@ static void WALFInstallBundleVersionHooks(void) {
     if (!spoofAppEnabled || !spoofAppVersion) return;
     NSArray<NSString *> *parts = [spoofAppVersion componentsSeparatedByString:@"."];
     if (parts.count == 4)
-        walfBundleSpoofVersion = [NSString stringWithFormat:@"%@.%@.%@", parts[1], parts[2], parts[3]];
+        walfBundleSpoofVersion = [[NSString stringWithFormat:@"%@.%@.%@", parts[1], parts[2], parts[3]] copy];
     else
         walfBundleSpoofVersion = [spoofAppVersion copy];
+
+    // Resolve the main bundle before installing the hooks so they only compare
+    // against a cached pointer and cannot recurse through NSBundle.
+    walfMainBundle = [NSBundle mainBundle];
 
     Method infoKey = class_getInstanceMethod(NSBundle.class, @selector(objectForInfoDictionaryKey:));
     if (infoKey && method_getNumberOfArguments(infoKey) == 3) {
@@ -430,12 +424,6 @@ static void WALFInstallBundleVersionHooks(void) {
             walfOriginalBundleInfoDict = (void *)original;
             class_replaceMethod(NSBundle.class, @selector(infoDictionary),
                                 (IMP)WALFBundleInfoDictionary, method_getTypeEncoding(dict));
-        }
-    }
-    if (hookFunction) {
-        void *target = (void *)CFBundleGetValueForInfoDictionaryKey;
-        if (target && WAHookTargetSupported(target)) {
-            hookFunction(target, (void *)WALFCFBundleValue, (void **)&walfOriginalCFBundleValue);
         }
     }
 }
@@ -1171,9 +1159,6 @@ static IMP WALFHookValidatedMethod(Class cls, const char *selectorName, const ch
 // contacts and no usable Signal sessions. The generated protobuf class names
 // and setters differ between builds, so KVC is used and failures are ignored.
 static NSMutableSet *walfFullSyncHookedClasses;
-static Class walfFullSyncClasses[64];
-static IMP walfFullSyncOriginals[64];
-static int walfFullSyncCount;
 static BOOL walfFullSyncPairHooked;
 static void (*walfOriginalPairRequest)(id, SEL, id, id, id, id, id, id, id, id, id);
 
@@ -1197,22 +1182,6 @@ static void WALFForceFullHistoryConfig(id props) {
     WALFSetHistoryValue(props, @"isOnDemandReady", @YES);
 }
 
-static id WALFFullSyncInit(id self, SEL _cmd) {
-    Class cls = object_getClass(self);
-    IMP original = NULL;
-    for (Class lookup = cls; lookup && !original; lookup = class_getSuperclass(lookup)) {
-        for (int i = 0; i < walfFullSyncCount; i++) {
-            if (walfFullSyncClasses[i] == lookup) {
-                original = walfFullSyncOriginals[i];
-                break;
-            }
-        }
-    }
-    id result = original ? ((id (*)(id, SEL))original)(self, _cmd) : self;
-    WALFForceFullHistoryConfig(result);
-    return result;
-}
-
 static void WALFPairRequest(id self, SEL _cmd, id session, id ref, id authKey, id identityKey,
                             id hmac, id keyIndexList, id refCert, id clientProps, id completion) {
     WALFDiagSeen(WALFDiagCompanion);
@@ -1222,6 +1191,31 @@ static void WALFPairRequest(id self, SEL _cmd, id session, id ref, id authKey, i
                                 keyIndexList, refCert, clientProps, completion);
 }
 
+static BOOL WALFInstallPairRequestHook(void) {
+    if (walfFullSyncPairHooked) return YES;
+    Class pairing = NSClassFromString(@"WADevicePairingSession");
+    if (!pairing) return NO;
+    SEL selector = sel_registerName("devicePairingSession:didRequestPairDeviceWithRef:authKey:identityKey:hmacSignedDeviceIdentity:keyIndexList:refCert:clientProps:completion:");
+    Method method = class_getInstanceMethod(pairing, selector);
+    if (!method) method = WALFResolveMethod(pairing, selector, NO);
+    if (!method || method_getNumberOfArguments(method) != 11) return NO;
+    char type[64] = {0};
+    method_getReturnType(method, type, sizeof(type));
+    if (strcmp(type, "v") != 0) return NO;
+    for (unsigned i = 2; i < 11; i++) {
+        method_getArgumentType(method, i, type, sizeof(type));
+        if (type[0] != '@') return NO;
+    }
+    IMP original = method_getImplementation(method);
+    if (!original || original == (IMP)WALFPairRequest) return NO;
+    // Store the original before replacing the method so another thread can
+    // never enter the replacement with a NULL original.
+    walfOriginalPairRequest = (void *)original;
+    class_replaceMethod(pairing, selector, (IMP)WALFPairRequest, method_getTypeEncoding(method));
+    walfFullSyncPairHooked = YES;
+    return YES;
+}
+
 static void WALFInstallFullHistoryHooks(void) {
     if (!fixCompanionSyncEnabled) return;
     static dispatch_once_t once;
@@ -1229,23 +1223,16 @@ static void WALFInstallFullHistoryHooks(void) {
         walfFullSyncHookedClasses = [NSMutableSet set];
     });
 
-    if (!walfFullSyncPairHooked) {
-        Class pairing = NSClassFromString(@"WADevicePairingSession");
-        if (pairing) {
-            IMP original = WALFHookValidatedMethod(pairing,
-                "devicePairingSession:didRequestPairDeviceWithRef:authKey:identityKey:hmacSignedDeviceIdentity:keyIndexList:refCert:clientProps:completion:",
-                "v", "@@@@@@@@@", (IMP)WALFPairRequest);
-            if (original) {
-                walfOriginalPairRequest = (void *)original;
-                walfFullSyncPairHooked = YES;
-                WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
-            }
-        }
-    }
+    if (WALFInstallPairRequestHook())
+        WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
 
+    // NOTE: this enumerates the full Objective-C class list and forces Swift
+    // metadata realization, so it must only run after WhatsApp has finished
+    // launching (never from the dylib constructor).
     unsigned int classCount = 0;
     Class *classes = objc_copyClassList(&classCount);
     if (!classes) return;
+    SEL initSelector = sel_registerName("init");
     for (unsigned int i = 0; i < classCount; i++) {
         Class cls = classes[i];
         const char *name = class_getName(cls);
@@ -1255,20 +1242,23 @@ static void WALFInstallFullHistoryHooks(void) {
         if (!match) continue;
         NSString *key = [NSString stringWithUTF8String:name];
         if (!key || [walfFullSyncHookedClasses containsObject:key]) continue;
-        Method method = class_getInstanceMethod(cls, sel_registerName("init"));
+        Method method = class_getInstanceMethod(cls, initSelector);
         if (!method || method_getNumberOfArguments(method) != 2) continue;
         char type[16] = {0};
         method_getReturnType(method, type, sizeof(type));
         if (type[0] != '@') continue;
         IMP original = method_getImplementation(method);
-        if (!original || original == (IMP)WALFFullSyncInit) continue;
-        if (walfFullSyncCount >= 64) break;
-        class_replaceMethod(cls, sel_registerName("init"), (IMP)WALFFullSyncInit,
-                            method_getTypeEncoding(method));
-        walfFullSyncClasses[walfFullSyncCount] = cls;
-        walfFullSyncOriginals[walfFullSyncCount] = original;
-        walfFullSyncCount++;
+        if (!original) continue;
+        // Capture this class's own original IMP in a block so that nested
+        // subclass/superclass hooks call the real init exactly once.
+        IMP replacement = imp_implementationWithBlock(^id(id self) {
+            id result = ((id (*)(id, SEL))original)(self, initSelector);
+            WALFForceFullHistoryConfig(result);
+            return result;
+        });
+        if (!replacement) continue;
         [walfFullSyncHookedClasses addObject:key];
+        class_replaceMethod(cls, initSelector, replacement, method_getTypeEncoding(method));
         WALFDiagSuccess(WALFDiagCompanion, WALFDiagInstalled);
     }
     free(classes);
@@ -1434,8 +1424,6 @@ static BOOL WALFInstallCompanionHistoryHooks(void) {
     if (!fixCompanionSyncEnabled) return YES;
     BOOL anyClass = NO;
 
-    WALFInstallFullHistoryHooks();
-
     if (!walfCompanionCleanerDone) {
         Class cleaner = NSClassFromString(@"WAAccountCleaner");
         if (cleaner) {
@@ -1523,13 +1511,24 @@ static BOOL WALFInstallCompanionHistoryHooks(void) {
 static void WALFScheduleCompanionHooks(void) {
     if (!fixCompanionSyncEnabled) return;
     WALFInstallCompanionHistoryHooks();
-    if (walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone &&
-        walfFullSyncPairHooked) return;
-    const int delays[] = {1, 3, 6, 10, 20};
-    for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
+    if (!(walfCompanionCleanerDone && walfCompanionBootstrapDone && walfCompanionServiceDone)) {
+        const int delays[] = {1, 3, 6, 10, 20};
+        for (unsigned i = 0; i < sizeof(delays) / sizeof(delays[0]); i++) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delays[i] * NSEC_PER_SEC),
+                           dispatch_get_main_queue(), ^{
+                if (fixCompanionSyncEnabled) WALFInstallCompanionHistoryHooks();
+            });
+        }
+    }
+    // Full-history discovery calls objc_copyClassList(), which realizes Swift
+    // metadata and triggers lazy symbol binding in WhatsApp. Doing that inside
+    // this dylib's constructor aborts the app in dyld, so wait until the app
+    // has finished launching before scanning classes.
+    const int fullDelays[] = {3, 10, 20, 45};
+    for (unsigned i = 0; i < sizeof(fullDelays) / sizeof(fullDelays[0]); i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)fullDelays[i] * NSEC_PER_SEC),
                        dispatch_get_main_queue(), ^{
-            if (fixCompanionSyncEnabled) WALFInstallCompanionHistoryHooks();
+            if (fixCompanionSyncEnabled) WALFInstallFullHistoryHooks();
         });
     }
 }

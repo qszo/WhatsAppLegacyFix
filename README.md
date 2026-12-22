@@ -26,10 +26,9 @@ No Logos is used: hooks are installed with the Objective-C runtime,
   - SharedModules `WABuildVersion`, `WABuildHash` (MD5 of the version string),
     `WABuildDate`
   - App-version token in `WABuildHTTPUserAgentString`
-  - Local `CFBundleShortVersionString` / `CFBundleVersion` reads
-    (`NSBundle` and `CFBundleGetValueForInfoDictionaryKey`) so in-app
-    "device no longer supported" checks see the same spoofed version
-    (`26.49.75`)
+  - Local `CFBundleShortVersionString` / `CFBundleVersion` reads through
+    `NSBundle` so in-app "device no longer supported" checks see the same
+    spoofed version (`26.49.75`)
 - **iOS version and build spoof**:
   - Device-matched defaults: the newest iOS release that still supports the
     device model, derived from the hardware identifier (`hw.machine`)
@@ -159,8 +158,8 @@ make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 make clean package FINALPACKAGE=1
 ```
 
-Output: `packages/com.whatsapplegacyfix_1.0.4_iphoneos-arm64.deb` (rootless)
-and `packages/com.whatsapplegacyfix_1.0.4_iphoneos-arm.deb` (rootful).
+Output: `packages/com.whatsapplegacyfix_1.0.5_iphoneos-arm64.deb` (rootless)
+and `packages/com.whatsapplegacyfix_1.0.5_iphoneos-arm.deb` (rootful).
 
 Make sure `layout/DEBIAN/postinst` and `layout/DEBIAN/postrm` are executable
 (`chmod +x`) — git only records that bit if it was set before committing. The
