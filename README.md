@@ -158,8 +158,8 @@ make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 make clean package FINALPACKAGE=1
 ```
 
-Output: `packages/com.whatsapplegacyfix_1.0.6_iphoneos-arm64.deb` (rootless)
-and `packages/com.whatsapplegacyfix_1.0.6_iphoneos-arm.deb` (rootful).
+Output: `packages/com.whatsapplegacyfix_1.0.7_iphoneos-arm64.deb` (rootless)
+and `packages/com.whatsapplegacyfix_1.0.7_iphoneos-arm.deb` (rootful).
 
 Make sure `layout/DEBIAN/postinst` and `layout/DEBIAN/postrm` are executable
 (`chmod +x`) — git only records that bit if it was set before committing. The
