@@ -101,6 +101,41 @@ SOFTWARE.
   while building this project. Check the upstream repository before
   redistributing.
 
+## WAMsgFix (551UK, MIT)
+
+- Project: WAMsgFix by 551UK
+- License: MIT, Copyright (c) 2026 551.UK
+- Used for: the outgoing message reporting-token fix (`WAABProperties`
+  `integerForKey:defaultValue:` for AB property `8860`,
+  `rt_sender_reporting_token_version`, raised to at least version 2) and the
+  post-launch hook-install timing/validation approach. The implementation here
+  is re-expressed in this project's validated-runtime-hook style and reports
+  to Hook Status.
+
+```text
+MIT License
+
+Copyright (c) 2026 551.UK
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Apple headers and Theos
 
 This project builds with Theos using Apple's iOS SDK headers. Those are not

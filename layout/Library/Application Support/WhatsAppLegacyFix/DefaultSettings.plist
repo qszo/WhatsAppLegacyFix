@@ -24,6 +24,8 @@
 	<true/>
 	<key>FixCompanionSync</key>
 	<true/>
+	<key>FixMessageDelivery</key>
+	<true/>
 	<key>HideJailbreakFlag</key>
 	<false/>
 	<key>StatusDiagnostics</key>

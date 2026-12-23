@@ -27,6 +27,7 @@ static inline NSDictionary *WALFBuiltinDefaults(void) {
         @"BlockBuildExpiry": @YES,
         @"KeepLocalNotifications": @YES,
         @"FixCompanionSync": @YES,
+        @"FixMessageDelivery": @YES,
         @"HideJailbreakFlag": @NO,
         @"StatusDiagnostics": @NO,
     };
@@ -36,7 +37,7 @@ static inline NSArray *WALFBoolKeys(void) {
     return @[@"Enabled", @"IncludeBusiness", @"SpoofAppVersion", @"SpoofOSVersion",
              @"DeviceSpecificVersion", @"HideUpdateBanner", @"HideUpdateAlerts",
              @"BlockBuildExpiry", @"KeepLocalNotifications", @"FixCompanionSync",
-             @"HideJailbreakFlag", @"StatusDiagnostics"];
+             @"FixMessageDelivery", @"HideJailbreakFlag", @"StatusDiagnostics"];
 }
 
 // Files installed by the package: /var/jb/... on rootless, /Library/... on rootful.

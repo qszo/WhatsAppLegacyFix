@@ -205,6 +205,27 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>OUTGOING MESSAGES</string>
+			<key>footerText</key>
+			<string>WhatsApp attaches a reporting token to outgoing texts, photos, videos and voice notes. When its AB property 8860 (rt_sender_reporting_token_version) is below 2, ordinary messages can stay stuck on one tick. This raises only that key to version 2, the lowest value tested to deliver normally on WhatsApp 25.1.80 and later, without removing the token. Fully close and reopen WhatsApp after changing this, then resend any messages already stuck on one tick.</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>key</key>
+			<string>FixMessageDelivery</string>
+			<key>label</key>
+			<string>Fix Outgoing Message Delivery</string>
+			<key>defaults</key>
+			<string>com.whatsapplegacyfix</string>
+			<key>default</key>
+			<true/>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>PRIVACY</string>
 			<key>footerText</key>
 			<string>Optional. Reports to WhatsApp that the device does not appear jailbroken. Off by default; leave off unless you know you need it.</string>

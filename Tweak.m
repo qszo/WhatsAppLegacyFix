@@ -50,6 +50,7 @@ static BOOL hideBannerEnabled;
 static BOOL hideAlertsEnabled;
 static BOOL hideJailbreakEnabled;
 static BOOL fixCompanionSyncEnabled;
+static BOOL fixMessageDeliveryEnabled;
 
 static NSString *spoofAppVersion;
 static NSString *spoofAppVersionHash;
@@ -352,6 +353,88 @@ static void WALFInstallAppVersionHooks(void) {
         }
     }
     WALFInstallBuildIdentityHooks();
+}
+
+// ---------------------------------------------------------------------------
+// Outgoing message reporting token (WAMsgFix approach)
+// ---------------------------------------------------------------------------
+// WhatsApp attaches a reporting token to outgoing texts, photos, videos and
+// voice notes. AB property 8860 (rt_sender_reporting_token_version, default 1)
+// selects the token version; version 1 can leave ordinary messages stuck on
+// one tick. Raising only key 8860 to at least 2 fixes delivery without
+// removing the token. Pattern from WAMsgFix 1.0.1 by 551UK (MIT); see
+// THIRD_PARTY_LICENSES.md.
+#define WALF_REPORTING_TOKEN_VERSION_KEY @"8860"
+#define WALF_MIN_REPORTING_TOKEN_VERSION 2L
+
+static BOOL walfMessageDeliveryInstalled;
+static long (*walfOriginalIntegerForKey)(id, SEL, id, long);
+
+static long WALFIntegerForKey(id self, SEL _cmd, id key, long fallback) {
+    long value = walfOriginalIntegerForKey ? walfOriginalIntegerForKey(self, _cmd, key, fallback) : fallback;
+    if ([key isKindOfClass:NSString.class] && [key isEqualToString:WALF_REPORTING_TOKEN_VERSION_KEY]) {
+        WALFDiagSeen(WALFDiagMessageDelivery);
+        if (value < WALF_MIN_REPORTING_TOKEN_VERSION) return WALF_MIN_REPORTING_TOKEN_VERSION;
+    }
+    return value;
+}
+
+// Exact method only (no class-list enumeration). A missing property class is
+// retried by WALFScheduleMessageDeliveryHook; a found method with an
+// unexpected signature is skipped and reported as a mismatch.
+static void WALFInstallMessageDeliveryHook(void) {
+    if (!fixMessageDeliveryEnabled || walfMessageDeliveryInstalled) return;
+    Class cls = NSClassFromString(@"WAABProperties");
+    if (!cls) return;
+    SEL selector = NSSelectorFromString(@"integerForKey:defaultValue:");
+    Method method = WALFResolveMethod(cls, selector, NO);
+    if (!method) return;
+    if (method_getNumberOfArguments(method) != 4) {
+        WALFDiagFail(WALFDiagMessageDelivery, WALFDiagMismatch);
+        return;
+    }
+    char returnType[16] = {0}, keyType[16] = {0}, fallbackType[16] = {0};
+    method_getReturnType(method, returnType, sizeof(returnType));
+    method_getArgumentType(method, 2, keyType, sizeof(keyType));
+    method_getArgumentType(method, 3, fallbackType, sizeof(fallbackType));
+    if (strcmp(returnType, "q") != 0 || keyType[0] != '@' || fallbackType[0] != 'q') {
+        WALFDiagFail(WALFDiagMessageDelivery, WALFDiagMismatch);
+        return;
+    }
+    IMP original = method_getImplementation(method);
+    if (!original) {
+        WALFDiagFail(WALFDiagMessageDelivery, WALFDiagUnavailable);
+        return;
+    }
+    // Another tweak (for example WAMsgFix itself) may already be installed at
+    // this exact method. Wrapping is still safe when the signature matches.
+    if (original != (IMP)WALFIntegerForKey) {
+        walfOriginalIntegerForKey = (long (*)(id, SEL, id, long))original;
+        class_replaceMethod(cls, selector, (IMP)WALFIntegerForKey, method_getTypeEncoding(method));
+    }
+    walfMessageDeliveryInstalled = YES;
+    WALFDiagSuccess(WALFDiagMessageDelivery, WALFDiagInstalled);
+}
+
+static void WALFScheduleMessageDeliveryHook(void) {
+    if (!fixMessageDeliveryEnabled) return;
+    // Match WAMsgFix's post-launch timing so launch stays clean. The class is
+    // normally available by 200 ms; later attempts only handle slow loads.
+    static const int delaysMs[] = {200, 500, 1000, 2000, 4000};
+    for (unsigned i = 0; i < sizeof(delaysMs) / sizeof(delaysMs[0]); i++) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)delaysMs[i] * NSEC_PER_MSEC),
+                       dispatch_get_main_queue(), ^{
+            if (!fixMessageDeliveryEnabled || walfMessageDeliveryInstalled) return;
+            WALFInstallMessageDeliveryHook();
+            if (!walfMessageDeliveryInstalled && i + 1 == sizeof(delaysMs) / sizeof(delaysMs[0])) {
+                // The class was never found: report "Class missing". If the
+                // class exists but the selector is absent, report mismatch.
+                Class cls = NSClassFromString(@"WAABProperties");
+                if (cls) WALFDiagFail(WALFDiagMessageDelivery, WALFDiagMismatch);
+                else WALFDiagFail(WALFDiagMessageDelivery, WALFDiagNoClass);
+            }
+        });
+    }
 }
 
 // Local Info.plist version spoof. Some in-app "device no longer supported"
@@ -1535,6 +1618,7 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         hideAlertsEnabled = WALFBool(hookSettings, @"HideUpdateAlerts");
         hideJailbreakEnabled = WALFBool(hookSettings, @"HideJailbreakFlag");
         fixCompanionSyncEnabled = WALFBool(hookSettings, @"FixCompanionSync");
+        fixMessageDeliveryEnabled = WALFBool(hookSettings, @"FixMessageDelivery");
 
         if (!spoofAppEnabled) {
             WALFDiagSet(WALFDiagAppPayload, WALFDiagOff);
@@ -1549,6 +1633,7 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         if (!hideBannerEnabled && !hideAlertsEnabled) WALFDiagSet(WALFDiagBanner, WALFDiagOff);
         if (!hideJailbreakEnabled) WALFDiagSet(WALFDiagOSLocal, WALFDiagOff); // consistent Off state
         if (!fixCompanionSyncEnabled) WALFDiagSet(WALFDiagCompanion, WALFDiagOff);
+        if (!fixMessageDeliveryEnabled) WALFDiagSet(WALFDiagMessageDelivery, WALFDiagOff);
 
         WALFScheduleStatus();
 
@@ -1665,5 +1750,9 @@ __attribute__((constructor)) static void WALFInitialize(void) {
         // Companion history-sync bootstrap hooks load with Swift frameworks,
         // so install now and retry briefly while they register.
         WALFScheduleCompanionHooks();
+
+        // Outgoing message reporting-token hook is installed just after
+        // launch (like WAMsgFix), with short retries.
+        WALFScheduleMessageDeliveryHook();
     }
 }

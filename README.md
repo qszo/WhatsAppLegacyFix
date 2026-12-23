@@ -13,6 +13,7 @@ It merges the jobs of several community tweaks into one package:
 | Axolotl | Spoofed the app version through SharedModules exports and payload setters | Same hook targets, now configurable, with expiry and OS spoofing in one binary |
 | WAOSVersion (rootless) | Spoofed the iOS version and build WhatsApp sees | Same hook families, working on rootful and rootless iOS 14+ |
 | WAOSVersion Rootful | Rootful version of the same | No separate package; rootful and rootless use one source tree |
+| WAMsgFix (551UK) | Raised the outgoing reporting-token version so ordinary messages are delivered instead of stuck on one tick | Same AB property 8860 fix, configurable (`FixMessageDelivery`), in both apps |
 
 No Logos is used: hooks are installed with the Objective-C runtime,
 `MSHookFunction` (resolved at runtime), and dyld import rebinding.
@@ -63,6 +64,13 @@ No Logos is used: hooks are installed with the Objective-C runtime,
   higher history limits on the pairing client-props), so contacts, chats and
   message sessions are actually delivered instead of only the inline
   bootstrap.
+- **Outgoing message delivery fix** (default on): raises WhatsApp's outgoing
+  reporting-token version (`WAABProperties integerForKey:defaultValue:` for
+  AB property `8860`, `rt_sender_reporting_token_version`) to at least `2`
+  when it would otherwise be `1` or lower. Version 1 can leave ordinary texts,
+  photos, videos and voice notes stuck on one tick; version 2 is the lowest
+  value tested to deliver normally. Only that one key is changed and the token
+  is kept. Messages already stuck on one tick need to be resent.
 - **Optional jailbreak-flag hiding** (off by default): imports such as
   `WAGetIsDeviceJailbroken` return `NO`, `WamEventDaily iphone_jailbroken`
   reports `0.0`.
@@ -101,6 +109,7 @@ have its own copy.
 | `BlockBuildExpiry` | ON | Treat the WhatsApp build as never expired |
 | `KeepLocalNotifications` | ON | Keep `WAMessage needsLocalNotification` returning `YES` |
 | `FixCompanionSync` | ON | Complete the companion history-sync bootstrap, request full chat history at link time, and block the `history_sync_timeout` logout |
+| `FixMessageDelivery` | ON | Raise AB property `8860` (`rt_sender_reporting_token_version`) to at least version `2` so outgoing messages are delivered instead of staying on one tick |
 | `HideJailbreakFlag` | OFF | Report common jailbreak checks as negative |
 | `StatusDiagnostics` | OFF | Collect `/Documents/WhatsAppLegacyFix/hook-status.plist` in each app |
 
@@ -158,8 +167,8 @@ make clean package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=rootless
 make clean package FINALPACKAGE=1
 ```
 
-Output: `packages/com.whatsapplegacyfix_1.0.9_iphoneos-arm64.deb` (rootless)
-and `packages/com.whatsapplegacyfix_1.0.9_iphoneos-arm.deb` (rootful).
+Output: `packages/com.whatsapplegacyfix_1.1.0_iphoneos-arm64.deb` (rootless)
+and `packages/com.whatsapplegacyfix_1.1.0_iphoneos-arm.deb` (rootful).
 
 Make sure `layout/DEBIAN/postinst` and `layout/DEBIAN/postrm` are executable
 (`chmod +x`) — git only records that bit if it was set before committing. The
@@ -218,5 +227,6 @@ See `THIRD_PARTY_LICENSES.md` (also installed under
 `Library/Application Support/WhatsAppLegacyFix/`). In short: this project
 builds on research and code patterns from **WAOSVersion** (551UK),
 **WAImmortal** (TurkBro / teebee1337, MIT), **Axolotl** (macthemes),
-**blockWAUpdates** (0xkuj, GPLv3), **fckzck** and **FckZck-Revival**
-(elpapafrita23). WhatsApp is a trademark of Meta Platforms, Inc.
+**blockWAUpdates** (0xkuj, GPLv3), **fckzck**, **FckZck-Revival**
+(elpapafrita23), and **WAMsgFix** (551UK, MIT). WhatsApp is a trademark of
+Meta Platforms, Inc.
