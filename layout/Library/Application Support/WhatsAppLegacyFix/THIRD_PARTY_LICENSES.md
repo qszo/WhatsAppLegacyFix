@@ -7,11 +7,12 @@ Inc. "WhatsApp" and "WhatsApp Business" are trademarks of Meta Platforms, Inc.
 The implementation was written for this project, but it is based on research
 into the following community tweaks. Their authors deserve credit for
 documenting the hooks and behaviours that make WhatsApp work on older iOS
-versions.
+versions. Full source links and a per-project breakdown are in
+[`SOURCES.md`](SOURCES.md).
 
 ## WAImmortal (MIT)
 
-- Project: WAImmortal (TurkBro / teebee1337)
+- Project: [WAImmortal](https://github.com/teebee1337/WAImmortal) (TurkBro / teebee1337)
 - License: MIT, Copyright (c) 2026 TurkBro
 - Used for: the symbol-rebinding approach in `Rebind.c` (via WAOSVersion's
   adaptation), device-profile concepts, and the optional jailbreak-flag and
@@ -43,7 +44,7 @@ SOFTWARE.
 
 ## WAOSVersion (551UK)
 
-- Project: WAOSVersion by 551UK
+- Project: [WAOSVersion](https://github.com/551UK/WAOSVersion) by 551UK
 - Used for: the hook-switch architecture, settings and diagnostics patterns,
   `Rebind.c` (itself adapted from WAImmortal), hook-safety checks,
   banner/alert filtering (`WABanner.m`), local OS query hooks,
@@ -58,7 +59,7 @@ SOFTWARE.
 
 ## Axolotl (macthemes)
 
-- Project: Axolotl for WhatsApp by macthemes
+- Project: [Axolotl for WhatsApp](https://github.com/Aeneon/Axolotl) by Aeneon / macthemes
 - Used for: the WhatsApp app-version spoofing approach (`WABuildVersion`,
   `WABuildHash`, `WABuildDate`, `WAAppExpirationDate`, the
   `WAPBClientPayload_UserAgent_AppVersion` accessors, and
@@ -70,14 +71,14 @@ SOFTWARE.
 
 ## blockWAUpdates (0xkuj)
 
-- Project: blockWAUpdates by 0xkuj
+- Project: [blockWAUpdates](https://github.com/0xkuj/blockWAUpdates) by 0xkuj
 - License: GNU General Public License v3.0
 - Used for: behavioural reference only (hiding the WhatsApp "update" banner).
   No blockWAUpdates source code is included in this project.
 
 ## fckzck
 
-- Project: fckzck
+- Project: [fckzck](https://github.com/ifilipis/fckzck) by ifilipis
 - Used for: behavioural reference only (the fixed app-version spoof and the
   `WAAppExpirationDate` / build-expiry hooks). The app-version spoof here is
   configurable rather than fixed, and no fckzck source code is copied.
@@ -87,7 +88,7 @@ SOFTWARE.
 
 ## FckZck-Revival (elpapafrita23)
 
-- Project: FckZck-Revival
+- Project: [FckZck-Revival](https://github.com/elpapafrita23/FckZck-Revival)
 - Used for: the companion history-sync bootstrap, `history_sync_timeout`
   workaround and full-history request (`WACompanionRegistration.CompanionBootstrapLoading`,
   `WAHistorySyncCompanionService`, `WAAccountCleaner`,
@@ -101,9 +102,21 @@ SOFTWARE.
   while building this project. Check the upstream repository before
   redistributing.
 
+## WALegacy (dayanch96)
+
+- Project: [WALegacy](https://github.com/dayanch96/WALegacy) by dayanch96
+- Used for: the getter-only approach to spoofing
+  `WAPBClientPayload_UserAgent_AppVersion` (`primary`, `secondary`,
+  `tertiary`, `quaternary` return the spoofed values directly). Replacing the
+  generated protobuf setters crashed WhatsApp 25.1.83 at launch.
+- License: no license file was included in the upstream snapshot reviewed
+  while building this project. No WALegacy source code is copied; the hook
+  approach was reimplemented. Check the upstream repository before
+  redistributing.
+
 ## WAMsgFix (551UK, MIT)
 
-- Project: WAMsgFix by 551UK
+- Project: [WAMsgFix](https://github.com/551UK/WAMsgFix) by 551UK
 - License: MIT, Copyright (c) 2026 551.UK
 - Used for: the outgoing message reporting-token fix (`WAABProperties`
   `integerForKey:defaultValue:` for AB property `8860`,
@@ -138,5 +151,7 @@ SOFTWARE.
 
 ## Apple headers and Theos
 
-This project builds with Theos using Apple's iOS SDK headers. Those are not
-redistributed here. Theos is available under its own license.
+This project builds with [Theos](https://github.com/theos/theos) and the
+patched [Theos SDKs](https://github.com/theos/sdks) using Apple's iOS SDK
+headers. Those are not redistributed here. Theos and the SDKs are available
+under their own licenses.

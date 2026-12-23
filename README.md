@@ -8,12 +8,18 @@ It merges the jobs of several community tweaks into one package:
 
 | Community tweak | What it did | What WhatsAppLegacyFix does |
 | --- | --- | --- |
-| blockWAUpdates | Hid the "update WhatsApp" banner | Hides update banners in the chat list (`HideUpdateBanner`) |
-| fckzck | Spoofed a fixed app version and blocked build expiry | Spoofs a **configurable** app version and blocks `WAAppExpirationDate` / build-expiry methods (`BlockBuildExpiry`) |
-| Axolotl | Spoofed the app version through SharedModules exports and payload setters | Same hook targets, now configurable, with expiry and OS spoofing in one binary |
-| WAOSVersion (rootless) | Spoofed the iOS version and build WhatsApp sees | Same hook families, working on rootful and rootless iOS 14+ |
-| WAOSVersion Rootful | Rootful version of the same | No separate package; rootful and rootless use one source tree |
-| WAMsgFix (551UK) | Raised the outgoing reporting-token version so ordinary messages are delivered instead of stuck on one tick | Same AB property 8860 fix, configurable (`FixMessageDelivery`), in both apps |
+| [blockWAUpdates](https://github.com/0xkuj/blockWAUpdates) | Hid the "update WhatsApp" banner | Hides update banners in the chat list (`HideUpdateBanner`) |
+| [fckzck](https://github.com/ifilipis/fckzck) | Spoofed a fixed app version and blocked build expiry | Spoofs a **configurable** app version and blocks `WAAppExpirationDate` / build-expiry methods (`BlockBuildExpiry`) |
+| [Axolotl](https://github.com/Aeneon/Axolotl) | Spoofed the app version through SharedModules exports and payload accessors | Same hook targets, now configurable, with expiry and OS spoofing in one binary |
+| [WAImmortal](https://github.com/teebee1337/WAImmortal) | Bypassed OS deprecation, expiry cutoffs and update warnings on iOS 14–18 | Same OS/deprecation/expiry target family plus optional jailbreak-flag hiding |
+| [WAOSVersion](https://github.com/551UK/WAOSVersion) | Spoofed the iOS version and build WhatsApp sees, with configurable switches | Same hook families and settings/diagnostics architecture, for rootful and rootless iOS 14+ |
+| [WALegacy](https://github.com/dayanch96/WALegacy) | Returned spoofed app-version payload fields from getters only | Getter-only `WAPBClientPayload_UserAgent_AppVersion` hooks; protobuf setters are never replaced |
+| [FckZck-Revival](https://github.com/elpapafrita23/FckZck-Revival) | Kept WhatsApp alive on old iOS and worked on companion linking | Companion bootstrap, full-history request at link time and `history_sync_timeout` block (`FixCompanionSync`) |
+| [WAMsgFix](https://github.com/551UK/WAMsgFix) | Raised the outgoing reporting-token version so messages are delivered instead of stuck on one tick | Same AB property `8860` fix, configurable (`FixMessageDelivery`), in both apps |
+
+Confirmed working on **iPhone XS (`iPhone11,2`), iOS 14.5.1, rootful Taurine,
+WhatsApp 25.1.83** (companion link, history sync and sending texts, photos
+and videos).
 
 No Logos is used: hooks are installed with the Objective-C runtime,
 `MSHookFunction` (resolved at runtime), and dyld import rebinding.
@@ -23,7 +29,7 @@ No Logos is used: hooks are installed with the Objective-C runtime,
 - **WhatsApp app version spoof** (default `2.26.49.75`, i.e. App Store
   `26.49.75`, current as of December 2026):
   - `WAPBClientPayload_UserAgent_AppVersion` `primary` / `secondary` /
-    `tertiary` / `quaternary` getters and setters
+    `tertiary` / `quaternary` getters only (setters are left untouched)
   - SharedModules `WABuildVersion`, `WABuildHash` (MD5 of the version string),
     `WABuildDate`
   - App-version token in `WABuildHTTPUserAgentString`
@@ -209,8 +215,9 @@ does not prove that WhatsApp's servers accept the spoofed values.
   rather than crashing, but a future server-side check may still require
   updates to the app version or to the hook list.
 - The tweak was written against hook targets documented by the community
-  tweaks listed above for 2025–2026 WhatsApp builds. It has not been verified
-  here against a live WhatsApp server.
+  tweaks listed above for 2025–2026 WhatsApp builds. It is confirmed working
+  on iPhone XS with iOS 14.5.1 (rootful Taurine) and WhatsApp 25.1.83, but
+  other devices and WhatsApp builds may differ.
 - `WABuildVersion`, `WABuildHash`, `WABuildDate`, `WAAppExpirationDate` and
   deprecation helpers use `MSHookFunction`, which is resolved at runtime. An
   alternative hooking engine without an `MSHookFunction` export will simply
@@ -221,12 +228,19 @@ does not prove that WhatsApp's servers accept the spoofed values.
   on unusual setups where that fails, settings are still saved globally and
   the page reports that no container was synced.
 
-## Credits and notices
+## Credits and sources
 
-See `THIRD_PARTY_LICENSES.md` (also installed under
-`Library/Application Support/WhatsAppLegacyFix/`). In short: this project
-builds on research and code patterns from **WAOSVersion** (551UK),
-**WAImmortal** (TurkBro / teebee1337, MIT), **Axolotl** (macthemes),
-**blockWAUpdates** (0xkuj, GPLv3), **fckzck**, **FckZck-Revival**
-(elpapafrita23), and **WAMsgFix** (551UK, MIT). WhatsApp is a trademark of
-Meta Platforms, Inc.
+Full details, licenses and what each project contributed are in
+[`SOURCES.md`](SOURCES.md); license texts are in `THIRD_PARTY_LICENSES.md`
+(also installed under `Library/Application Support/WhatsAppLegacyFix/`).
+
+- [WAOSVersion](https://github.com/551UK/WAOSVersion) — 551UK
+- [WAImmortal](https://github.com/teebee1337/WAImmortal) — TurkBro / teebee1337 (MIT)
+- [Axolotl](https://github.com/Aeneon/Axolotl) — Aeneon / MacThemes
+- [blockWAUpdates](https://github.com/0xkuj/blockWAUpdates) — 0xkuj (GPLv3, behavioural reference only)
+- [fckzck](https://github.com/ifilipis/fckzck) — ifilipis (behavioural reference only)
+- [FckZck-Revival](https://github.com/elpapafrita23/FckZck-Revival) — elpapafrita23
+- [WALegacy](https://github.com/dayanch96/WALegacy) — dayanch96
+- [WAMsgFix](https://github.com/551UK/WAMsgFix) — 551UK (MIT)
+
+WhatsApp is a trademark of Meta Platforms, Inc.
